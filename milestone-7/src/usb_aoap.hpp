@@ -134,6 +134,14 @@ inline double sessionRetryGapS(int started) {
     return started <= 1 ? 5.0 : started == 2 ? 10.0 : 20.0;
 }
 
+// A session that ran this long worked: it no longer counts against the plug-in's session limit. Without this, three
+// good sessions on one drive (AA restarted on the phone, a dropped link) used up the limit and USB Android Auto did not
+// come back until the phone was replugged.
+const double kGoodSessionS = 60.0;
+inline int sessionsAfterEnd(int started, double ran_s) {
+    return ran_s >= kGoodSessionS ? 0 : started;
+}
+
 // Length of a leading "[Tag] " in a log format, 0 if there is none.
 inline size_t logTagEnd(const char* fmt) {
     if (!fmt || fmt[0] != '[') return 0;
