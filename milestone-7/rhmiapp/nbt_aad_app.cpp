@@ -74,6 +74,7 @@
 #include "cds_parse.hpp"
 #include "boot_guard.hpp"
 #include "overlay_watch.hpp"
+#include "car_aside.hpp"         // car step-aside: not for the driving-mode display; way back to state 13
 #include "entry_key.hpp"
 #include "../src/cluster/video_settings.hpp"
 #include "../src/nbt_env.hpp"       // navApproachMenuChoice: what the Show directions page shows = what nbt-aad applies
@@ -1398,6 +1399,7 @@ int  g_holdOn = -1;            // NBT_AA_HOLD, read once
 bool g_aaVisible = false;      // iDrive reports our state 13 visible / focused
 bool g_aaFocused = false;
 uint32_t g_aaFocusLostMs = 0;  // nowMs() when state 13 last lost the focus
+uint32_t g_aaFocusGotMs = 0;   // nowMs() when state 13 last got the focus
 bool g_holding = false;        // we put iDrive on state 13 for the current Android Auto overlay
 bool g_hideSent = false;       // we asked the daemon to step aside (a hard key took iDrive elsewhere)
 int  g_prevOverlay = 0;
@@ -1407,6 +1409,7 @@ bool g_aaSeen = false;         // state 13 was shown since we last fired event 5
 bool g_holdGaveUp = false;
 bool g_popupAside = false;     // stepped aside for an iDrive context (warning/camera/...): stays aside, no re-hold
 nbt::OverlayWatch g_ow;        // "Show iDrive warnings": hmi.graphicalContext -> step aside / come back (overlay_watch.hpp)
+nbt::CarAsideReturn g_carAside; // stepped aside for a car screen (warnings off): the way back (car_aside.hpp)
 bool driverInputNow(const DaemonState& d);
 bool knobInputNow(const DaemonState& d);
 
@@ -1656,6 +1659,7 @@ bool onAaFocus(void*, const bmw::Parcel& p) {
     bool f = false;
     p.readBool(f);
     if (g_aaFocused && !f) g_aaFocusLostMs = nowMs();
+    if (!g_aaFocused && f) g_aaFocusGotMs = nowMs();
     g_aaFocused = f;
     alog("hold: state %u focus -> %d", kAaState, (int)f);
     // iDrive is on our blank state again. The overlay watch only learns that here (hmi.graphicalContext reports state 13
@@ -1760,6 +1764,7 @@ void stepAsideForCar(const char* what) {
     g_popupAside = true;
     g_hideSent = true;
     g_holding = false;
+    g_carAside.stepAside(nowMs());
     char msg[32];
     snprintf(msg, sizeof(msg), "hide car %d", g_ow.current());
     sendToDaemon(msg);
@@ -1773,6 +1778,7 @@ void stepAsideForOverlay() {
     g_popupAside = true;
     g_hideSent = true;
     g_holding = false;
+    g_carAside.clear();                                  // the overlay watch has its own way back (COME_BACK)
     char msg[32];
     snprintf(msg, sizeof(msg), "hide popup %d", g_ow.aside());
     sendToDaemon(msg);
@@ -1866,6 +1872,22 @@ void serviceHold(bmw::PluginApp* app, const DaemonState& d) {
         return;
     }
     if (g_aaVisible) g_callEnd = 0;                      // back on our state after a call: nothing to restore
+    // Stepped aside for a car screen and iDrive has been back on our blank state 13 (visible and focused) for 2 s: the
+    // screen closed onto the empty Android Auto page. Bring Android Auto back, as onAaVisible() does when state 13 turns
+    // visible again (a screen that only took the focus never turns it invisible, so that path never ran).
+    if (!g_popupAside) g_carAside.clear();
+    else if (g_carAside.due(nowMs(), g_aaVisible && g_aaFocused, g_aaFocusGotMs,
+                            d.pid > 0 && !overlay && !d.favouritePeek && !strcmp(d.state, "connected"),
+                            callActive() || g_lastGear == kReverseGear || pdcOwnsScreen())) {
+        g_carAside.clear();
+        alog("car screen: iDrive is back on the Android Auto page (state %u focused for %u s): Android Auto comes back",
+             kAaState, (unsigned)(nbt::CarAsideReturn::kBackMs / 1000));
+        g_popupAside = false;
+        g_ow.reset(nowMs());
+        sendShow();
+        g_prevOverlay = 0;                               // serviceHold() takes the coming overlay as new (holding)
+        return;
+    }
     // Stepped aside for an iDrive warning (Check Control, collision, camera...): stay aside. Re-holding here is what
     // hid those warnings in the first place; the Android Auto entry (or state 13 becoming visible) brings it back.
     if (g_popupAside) return;
@@ -1890,7 +1912,9 @@ void serviceHold(bmw::PluginApp* app, const DaemonState& d) {
             bool input = s_unfocusedInput;
             s_unfocusedInput = false;
             bool blocked = g_lastGear == kReverseGear || pdcOwnsScreen();
-            if (carAsideEnabled() && !warningsOn() && !input && !blocked) {
+            // Not within 15 s of a driving-mode / DSC change, as for warnings below: Android Auto comes back after
+            // 3.5 s while iDrive's display can hold the focus up to 8 s, past driverInputNow()'s 5 s window.
+            if (carAsideEnabled() && !warningsOn() && nbt::carAsideAllowed(input, blocked, driveModeOrDscWithin(15))) {
                 if (reholdOverKeptPage()) return;
                 stepAsideForCar("took the focus");
                 return;
@@ -1969,7 +1993,7 @@ void serviceHold(bmw::PluginApp* app, const DaemonState& d) {
             bool input = s_carLeftInput || inputNow;
             s_carLeft = 0;
             s_carLeftInput = false;
-            if (!input) {
+            if (nbt::carAsideAllowed(input, false, driveModeOrDscWithin(15))) {
                 if (reholdOverKeptPage()) return;
                 stepAsideForCar("left state 13 for its own screen");
                 return;
