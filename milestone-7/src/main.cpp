@@ -2378,6 +2378,17 @@ static void onKnobEvent(const nbt::car::CcsEvent& ev, void* user) {
                    "last turn: %s\n", a == nbt::riclist::kPressNext ? "Next title" : a == nbt::riclist::kPressPrev
                                                                       ? "Previous title" : w);
             if (a == nbt::riclist::kPressNone) why = w;
+        } else if (a == nbt::riclist::kPressNone && g_kombiList.running() && !g_kombiList.gaveUp() &&
+                   !g_kombiMedia.listOpen()) {
+            // A J29 with our own list on, but its instance is not up right now (reconnecting, waiting for the phone's
+            // track) and iDrive's list is not on the cluster either: the row the wheel's last notch picked, like on
+            // a MOST cluster. Needs a turn in the last 4 s, so a press on its own still sends nothing.
+            const char* w = "";
+            a = g_wheelTurns.press(monoMs(), &w);
+            printf("[KombiMedia] thumb-wheel press: our cluster list is not up and iDrive's is not open, row from the "
+                   "wheel's last turn: %s\n", a == nbt::riclist::kPressNext ? "Next title" :
+                                              a == nbt::riclist::kPressPrev ? "Previous title" : w);
+            if (a == nbt::riclist::kPressNone) why = w;
         }
         if (a == nbt::riclist::kPressNext) sendMediaKey(nbt::AAK_MEDIA_NEXT, "thumb-wheel press on Next title");
         else if (a == nbt::riclist::kPressPrev) sendMediaKey(nbt::AAK_MEDIA_PREVIOUS, "thumb-wheel press on Previous title");
