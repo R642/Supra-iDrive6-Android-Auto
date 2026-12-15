@@ -73,6 +73,7 @@
 #include "../src/usb_log.hpp"
 #include "cds_parse.hpp"
 #include "boot_guard.hpp"
+#include "crash_relaunch.hpp"
 #include "overlay_watch.hpp"
 #include "entry_key.hpp"
 #include "../src/cluster/video_settings.hpp"
@@ -1350,6 +1351,7 @@ bool g_wantHome = false;       // Start was pressed: return to the main menu onc
 bool g_entryStart = false;     // the Open Android Auto entry started nbt-aad: show it on connect if our menu is on top
 pid_t g_autostartPid = 0;     // automatic launch waiting for its first projection handoff
 unsigned g_autostartMenuTries = 0;
+nbt::crashrelaunch::Budget g_crashBudget;   // relaunches after nbt-aad died mid-drive (relaunchAfterCrash)
 time_t g_startTime = 0;
 char g_prevState[24] = "idle";
 // Stop / restart in progress.
@@ -2012,6 +2014,7 @@ void startDaemonOrShow() {
             if (ev && g_runApp) { g_runApp->triggerEvent(ev); alog("start: already connected -> event %u", ev); }
         }
     } else {
+        g_crashBudget.reset();                           // the driver started it: a fresh crash-relaunch budget
         launchDaemon();
     }
 }
@@ -2086,14 +2089,17 @@ void runLm(const char* a1, const char* a2, const char* a3, const char* a4, const
     if (pid > 0) { int st; waitpid(pid, &st, 0); }    // in order, like the daemon's system() calls
 }
 
-void recoverScreenIfUnclean() {
+// true: the daemon had died without a clean exit (and the screen is restored); *overlay = whether Android Auto was on
+// screen then.
+bool recoverScreenIfUnclean(int* overlay = NULL) {
     FILE* f = fopen(kStateFile, "r");
-    if (!f) return;                                      // clean exit (or never started)
+    if (!f) return false;                                // clean exit (or never started)
     char st[24] = "";
     int pid = 0, ov = 0;
     int n = fscanf(f, "%23s %d %d", st, &pid, &ov);
     fclose(f);
-    if (n < 2 || pid <= 0 || pidAlive(pid)) return;
+    if (n < 2 || pid <= 0 || pidAlive(pid)) return false;
+    if (overlay) *overlay = n >= 3 ? ov : 0;
     alog("nbt-aad pid %d is gone without a clean exit (state '%s', overlay %d): restoring the screen", pid, st, n >= 3 ? ov : 0);
     if (n >= 3 && ov) {                                  // Android Auto was on screen: the daemon's hide sequence
         char aa[12];
@@ -2118,6 +2124,26 @@ void recoverScreenIfUnclean() {
     }
     if (g) fclose(g);
     unlink(kStateFile);
+    return true;
+}
+
+// nbt-aad died mid-drive (crash_relaunch.hpp): start it again, at most kMax times within kWindowS. If Android Auto was
+// on screen, the new daemon's first projection is handed the screen the same way as at "start with the car".
+void relaunchAfterCrash(bool wasOnScreen) {
+    if (!envFlagOn("NBT_CRASH_RELAUNCH", true)) { alog("crash relaunch: off (NBT_CRASH_RELAUNCH=0)"); return; }
+    if (!g_crashBudget.take(monoSec())) {
+        alog("crash relaunch: nbt-aad stopped %d times within %ld min: leaving it stopped until Start is pressed",
+             nbt::crashrelaunch::kMax, nbt::crashrelaunch::kWindowS / 60);
+        return;
+    }
+    g_lastLaunch = 0;                                    // not the driver pressing twice
+    alog("crash relaunch: starting nbt-aad again (%d of %d within %ld min)", g_crashBudget.used(),
+         nbt::crashrelaunch::kMax, nbt::crashrelaunch::kWindowS / 60);
+    pid_t pid = launchDaemon();
+    if (pid > 0 && wasOnScreen) {
+        g_autostartPid = pid;
+        g_autostartMenuTries = 0;
+    }
 }
 
 // The daemon is gone: restore the screen if it could not, then run at most one queued Restart.
@@ -3375,7 +3401,10 @@ void statusRunBody(bmw::PluginApp* app) {
     if (!g_hudCyrillicShown) showHudCyrillic(app);
     servicePfOps(app);
     serviceIreboot();
-    if (!g_stopPid) recoverScreenIfUnclean();            // killed / crashed outside Force Stop
+    if (!g_stopPid) {                                    // killed / crashed outside Force Stop
+        int ov = 0;
+        if (recoverScreenIfUnclean(&ov)) relaunchAfterCrash(ov != 0);
+    }
     serviceStop();
     serviceAutostart();
     serviceBootGuardSettle();
