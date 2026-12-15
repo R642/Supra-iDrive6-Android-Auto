@@ -2307,6 +2307,22 @@ static void onCarParkingBrake(bool on, void* user) {
     static_cast<nbt::AASession*>(user)->postCarParkingBrake(on);
 }
 
+// Whether the thumb wheel goes to our own cluster list (NBT_KOMBI_LIST) or to the old path (iDrive's list, #299). The
+// list owns it only while its instance is alive on the KOMBI (cluster/ric_list_client.hpp handlesWheel()), so a
+// disposed or reconnecting list no longer leaves the wheel dead. Each hand-over is logged once.
+static bool kombiListOwnsWheel() {
+    static int s_last = -1;
+    const bool own = g_kombiList.handlesWheel();
+    if ((int)own != s_last) {
+        if (s_last >= 0 || own)
+            printf("[KombiList] thumb wheel -> %s\n", own ? "our cluster list" :
+                   g_kombiList.gaveUp() ? "iDrive's cluster list (our list gave up)" :
+                   "iDrive's cluster list (our list instance is not up right now)");
+        s_last = own ? 1 : 0;
+    }
+    return own;
+}
+
 static void onKnobEvent(const nbt::car::CcsEvent& ev, void* user) {
     nbt::AASession* s = static_cast<nbt::AASession*>(user);
     const bool back_hold = (ev.kind == 1 && ev.keycode == nbt::AAK_BACK && backHoldMs() > 0);
@@ -2329,19 +2345,18 @@ static void onKnobEvent(const nbt::car::CcsEvent& ev, void* user) {
     }
     if (ev.what && !strcmp(ev.what, "MFL_ROTARY")) {   // thumb-wheel turn (fkt C30, rest 7f)
         g_wheelTurns.turn((uint8_t)(ev.delta + 0x7F), monoMs());
-        if (g_kombiList.handlesWheel()) {
-            // One step per excursion away from 7f: a single notch arrives as 7f -> 83 -> 80 -> 7f (or 7c -> 7d), so only
-            // the frame that LEAVES 7f counts; the way back is the same notch, not a second one.
-            static int s_lastDelta = 0;
-            const int prev = s_lastDelta;
-            s_lastDelta = ev.delta;
-            if (ev.delta != 0 && prev == 0) g_kombiList.wheelTurn(ev.delta);
-        }
+        // One step per excursion away from 7f: a single notch arrives as 7f -> 83 -> 80 -> 7f (or 7c -> 7d), so only
+        // the frame that LEAVES 7f counts; the way back is the same notch, not a second one. Tracked on every frame,
+        // also while the wheel is iDrive's, so a hand-over mid-notch does not swallow the next notch.
+        static int s_lastDelta = 0;
+        const int prev = s_lastDelta;
+        s_lastDelta = ev.delta;
+        if (kombiListOwnsWheel() && ev.delta != 0 && prev == 0) g_kombiList.wheelTurn(ev.delta);
         return;
     }
     if (ev.what && !strcmp(ev.what, "MFL_WHEEL")) {   // thumb-wheel press (fkt C31, 01 down / 00 up)
         if (!ev.down) { g_wheelTurns.touch(monoMs()); return; }
-        if (g_kombiList.handlesWheel()) {             // our own list instance is up: its cursor row decides
+        if (kombiListOwnsWheel()) {                   // our own list instance is up: its cursor row decides
             const nbt::ricown::KombiListClient::WheelAction a = g_kombiList.wheelPress();
             if (a == nbt::ricown::KombiListClient::kPressPrevious)
                 sendMediaKey(nbt::AAK_MEDIA_PREVIOUS, "cluster list: Previous");
