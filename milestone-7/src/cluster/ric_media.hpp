@@ -264,6 +264,8 @@ public:
     // Has any packet from iDrive to the KOMBI been seen on the interface since start? False on cars whose cluster is
     // not on vlan73 (BMW F-series), where a thumb-wheel press falls back to WheelTurns.
     bool kombiSeen();
+    // Is iDrive's track list on the cluster right now (as last seen on the wire)?
+    bool listOpen();
 
 private:
     static void* workerStub(void* self);

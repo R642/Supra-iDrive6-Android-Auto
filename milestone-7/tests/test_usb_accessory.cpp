@@ -97,6 +97,9 @@ static void testStartState() {
     // Gaps between sessions on one plug-in.
     assert(aoap::sessionRetryGapS(1) == 5.0 && aoap::sessionRetryGapS(2) == 10.0 && aoap::sessionRetryGapS(3) == 20.0);
     assert(aoap::sessionRetryGapS(0) == 5.0);
+    // A session that ran a minute or more no longer counts against the plug-in's limit.
+    assert(aoap::sessionsAfterEnd(3, 59.9) == 3 && aoap::sessionsAfterEnd(2, 10.0) == 2);
+    assert(aoap::sessionsAfterEnd(3, 60.0) == 0 && aoap::sessionsAfterEnd(1, 3600.0) == 0);
     // Log tag split for usbLog.
     assert(aoap::logTagEnd("[UsbDirect] accessory") == 12);
     assert(aoap::logTagEnd("[UsbAccessory] x") == 15);

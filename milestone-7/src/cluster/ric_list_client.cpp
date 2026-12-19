@@ -134,7 +134,8 @@ KombiListClient::KombiListClient()
       reopenPending_(false), showOnTrack_(false), showOnTrackExplicit_(false), cursorRow_(kRowDefault), cursorHead_(0),
       cursorTail_(0), cursorCount_(0), fades_(0), cursorMoves_(0),
       events_(0), handle_(0), listModel_(0), stateModel_(0), textBase_(0), textCount_(0), creates_(0), groups_(0),
-      refusals_(0), dropped_(0), port_(kDefaultPort), rateLimitMs_((uint32_t)kRateLimitMs),
+      refusals_(0), dropped_(0), live_(false), strikes_(0), lastRefusalMs_(0),
+      refusalWindowMs_((uint32_t)kRefusalWindowMs), port_(kDefaultPort), rateLimitMs_((uint32_t)kRateLimitMs),
       maxRefusals_((uint32_t)kMaxRefusals), backoffFirst_(1000), backoffMax_(30000), nextPaintMs_(0),
       showMs_((uint32_t)kShowMs), rtlChars_((unsigned)kRtlChars), showMsExplicit_(false), ioMs_(1000), selectHook_(0), selectUser_(0), fd_(-1), session_(0), created_(false),
       paintedVersion_(0),
@@ -195,7 +196,10 @@ bool KombiListClient::start(const std::string& host, uint16_t port) {
     if (running_) { pthread_mutex_unlock(&mu_); return true; }
     stop_ = false;
     gaveUp_ = false;
+    live_ = false;
     pthread_mutex_unlock(&mu_);
+    strikes_ = 0;
+    lastRefusalMs_ = 0;
     host_ = host.empty() ? std::string(kDefaultHost) : host;
     port_ = port ? port : kDefaultPort;
     fd_ = -1;
@@ -240,6 +244,7 @@ void KombiListClient::stop() {
     pthread_mutex_lock(&mu_);
     running_ = false;
     want_ = false;
+    live_ = false;
     pthread_mutex_unlock(&mu_);
 }
 
@@ -277,25 +282,30 @@ unsigned KombiListClient::groups() const { pthread_mutex_lock(&mu_); const unsig
 unsigned KombiListClient::refusals() const { pthread_mutex_lock(&mu_); const unsigned v = refusals_; pthread_mutex_unlock(&mu_); return v; }
 unsigned KombiListClient::dropped() const { pthread_mutex_lock(&mu_); const unsigned v = dropped_; pthread_mutex_unlock(&mu_); return v; }
 bool KombiListClient::gaveUp() const { pthread_mutex_lock(&mu_); const bool v = gaveUp_; pthread_mutex_unlock(&mu_); return v; }
+bool KombiListClient::live() const { pthread_mutex_lock(&mu_); const bool v = live_; pthread_mutex_unlock(&mu_); return v; }
 bool KombiListClient::running() const { pthread_mutex_lock(&mu_); const bool v = running_; pthread_mutex_unlock(&mu_); return v; }
 bool KombiListClient::shown() const { pthread_mutex_lock(&mu_); const bool v = shown_; pthread_mutex_unlock(&mu_); return v; }
 unsigned KombiListClient::cursorRow() const { pthread_mutex_lock(&mu_); const unsigned v = cursorRow_; pthread_mutex_unlock(&mu_); return v; }
 unsigned KombiListClient::fades() const { pthread_mutex_lock(&mu_); const unsigned v = fades_; pthread_mutex_unlock(&mu_); return v; }
 unsigned KombiListClient::cursorMoves() const { pthread_mutex_lock(&mu_); const unsigned v = cursorMoves_; pthread_mutex_unlock(&mu_); return v; }
 unsigned KombiListClient::events() const { pthread_mutex_lock(&mu_); const unsigned v = events_; pthread_mutex_unlock(&mu_); return v; }
-// The wheel belongs to our list only once the KOMBI accepted our instance in this run, and not after it gave up (#431,
+// The wheel belongs to our list only while our instance is alive on the KOMBI, and not after the feature gave up (#431,
 // root cause by @sabifa). A client that never connects (an F-series car: its KOMBI is on MOST) or that gave up after
 // the refusals leaves the wheel to the old path (iDrive's own list / the #299 row from the last notch / 6wa-f15).
-// A short link drop after a create keeps it: the next connect creates the instance again.
+// Before, one accepted create kept the wheel here for the rest of the run, also while the instance was gone: after an
+// Android Auto reconnect (disposed until the phone's next metadata), a KOMBI link drop (reconnect backoff up to 30 s)
+// or a create the KOMBI stopped answering, every turn and press was swallowed by a list that was not there, and the
+// thumb wheel did nothing until something made the phone send its track again (a source change in iDrive did).
 bool KombiListClient::handlesWheel() const {
     pthread_mutex_lock(&mu_);
-    const bool v = running_ && !gaveUp_ && creates_ > 0;
+    const bool v = running_ && !gaveUp_ && !stop_ && live_ && want_;
     pthread_mutex_unlock(&mu_);
     return v;
 }
 
 void KombiListClient::setRateLimitMs(uint32_t ms) { rateLimitMs_ = ms; }
 void KombiListClient::setMaxRefusals(unsigned n) { maxRefusals_ = n ? n : 1; }
+void KombiListClient::setRefusalWindowMs(uint32_t ms) { refusalWindowMs_ = ms ? ms : 1; }
 void KombiListClient::setBackoffMs(uint32_t first, uint32_t maxMs) {
     backoffFirst_ = first ? first : 1;
     backoffMax_ = maxMs < backoffFirst_ ? backoffFirst_ : maxMs;
@@ -582,6 +592,7 @@ bool KombiListClient::createNow(std::string* why) {
     textBase_ = tbase;
     textCount_ = tcount;
     ++creates_;
+    live_ = true;
     pthread_mutex_unlock(&mu_);
 
     printf("[KombiList] create accepted: handle 0x%X, list model 0x%08X (%ux%u, %u chars), texts 0x%08X..0x%08X (%u), "
@@ -595,14 +606,22 @@ bool KombiListClient::createNow(std::string* why) {
 }
 
 // A refusal (or an unusable reply): give the instance back at once - close the pop-up, dispose - then retry with
-// backoff, and stop the feature for good after maxRefusals_.
+// backoff, and stop the feature for good after maxRefusals_ refusals that came within refusalWindowMs_ of each other.
+// A refusal after a longer quiet spell starts the count again, so one-offs spread over a long drive do not add up.
 void KombiListClient::refuse(const char* why, uint8_t rc) {
-    unsigned n;
+    const uint32_t now = nowMs();
+    if (strikes_ > 0 && (uint32_t)(now - lastRefusalMs_) > refusalWindowMs_) {
+        printf("[KombiList] last refusal was %u s ago: counting refusals from zero again\n",
+               (unsigned)((now - lastRefusalMs_) / 1000));
+        strikes_ = 0;
+    }
+    lastRefusalMs_ = now;
+    const unsigned n = ++strikes_;
     pthread_mutex_lock(&mu_);
-    n = ++refusals_;
+    ++refusals_;
     pthread_mutex_unlock(&mu_);
     (void)rc;
-    printf("[KombiList] %s\n", why);
+    printf("[KombiList] %s (refusal %u of %u)\n", why, n, (unsigned)maxRefusals_);
     closeAndDispose();
     if (n >= maxRefusals_) {
         char b[160];
@@ -630,6 +649,7 @@ void KombiListClient::linkLost() {
     ids_ = OwnIds();
     needPaint_ = true;
     pthread_mutex_lock(&mu_);
+    live_ = false;
     shown_ = false;
     cursorHead_ = cursorTail_ = cursorCount_ = 0;
     reopenPending_ = false;
@@ -654,6 +674,7 @@ bool KombiListClient::closeAndDispose() {
     ids_ = OwnIds();
     closeFd();
     pthread_mutex_lock(&mu_);
+    live_ = false;
     shown_ = false;
     cursorHead_ = cursorTail_ = cursorCount_ = 0;
     reopenPending_ = false;

@@ -828,7 +828,72 @@ void testWheelOwnership() {
         c.stop();
         fake.shutdown();
     }
+    {   // the instance goes away (Android Auto ended / reconnecting: no title): the wheel goes back until it is up again
+        FakeKombi fake;
+        assert(fake.start());
+        KombiListClient c;
+        c.setIoTimeoutMs(500);
+        assert(c.start("127.0.0.1", fake.port()));
+        c.update("Around the World", "Daft Punk", "Homework", "Spotify", true);
+        assert(waitClients(1, c, 5000));
+        assert(c.live() && c.handlesWheel());
+        c.update(std::string(), std::string(), std::string(), std::string(), false);
+        assert(!c.handlesWheel());                          // at once, before the worker disposed
+        uint32_t end = monoMs() + 2000;
+        while (fake.countMethod(0x0007) == 0 && (int32_t)(monoMs() - end) < 0) usleep(10000);
+        assert(fake.countMethod(0x0007) == 1 && !c.live() && !c.handlesWheel());
+        c.update("Da Funk", "Daft Punk", "Homework", "Spotify", true);    // the phone's next metadata
+        end = monoMs() + 5000;
+        while (!c.handlesWheel() && (int32_t)(monoMs() - end) < 0) usleep(10000);
+        assert(c.live() && c.handlesWheel() && c.creates() >= 2);
+        c.stop();
+        fake.shutdown();
+    }
+    {   // the KOMBI drops the link: the wheel is iDrive's while the instance is gone, ours again after the new create
+        FakeKombi fake;
+        fake.setCloseAfter(17);                             // a create + one group, then the link is gone
+        assert(fake.start());
+        KombiListClient c;
+        c.setIoTimeoutMs(300);
+        c.setBackoffMs(400, 400);
+        c.setShowOnTrack(true);
+        assert(c.start("127.0.0.1", fake.port()));
+        c.update("Around the World", "Daft Punk", "Homework", "Spotify", true);
+        assert(waitClients(1, c, 5000));
+        uint32_t end = monoMs() + 3000;
+        while (c.live() && (int32_t)(monoMs() - end) < 0) usleep(5000);
+        assert(!c.live() && !c.handlesWheel());             // during the backoff
+        end = monoMs() + 4000;
+        while (fake.connections() < 2 && (int32_t)(monoMs() - end) < 0) usleep(10000);
+        end = monoMs() + 2000;
+        while (!c.handlesWheel() && (int32_t)(monoMs() - end) < 0) usleep(5000);
+        assert(c.creates() >= 2);
+        c.stop();
+        fake.shutdown();
+    }
     printf("testWheelOwnership OK\n");
+}
+
+// Refusals far apart do not add up: with a window shorter than the retry, every refusal starts the count again and the
+// feature never gives up; the same refusals inside the window give up after three (testRefusal).
+void testRefusalWindow() {
+    FakeKombi fake;
+    fake.setHandle(0x77);
+    fake.setModelRc(0x22);
+    assert(fake.start());
+    KombiListClient c;
+    c.setIoTimeoutMs(300);
+    c.setBackoffMs(100, 100);
+    c.setRefusalWindowMs(20);
+    assert(c.start("127.0.0.1", fake.port()));
+    c.update("Around the World", "Daft Punk", "Homework", "Spotify", true);
+    const uint32_t end = monoMs() + 5000;
+    while (c.refusals() < 5 && (int32_t)(monoMs() - end) < 0) usleep(10000);
+    assert(c.refusals() >= 5);
+    assert(!c.gaveUp());
+    c.stop();
+    fake.shutdown();
+    printf("testRefusalWindow OK\n");
 }
 
 // Right-to-left rows: the cluster cuts off the right of a line, the beginning of a Hebrew one, so a long one is cut
@@ -895,6 +960,7 @@ int main() {
     testKombiSelection(0, (int)KombiListClient::kPressPrevious);
     testKombiSelection(1, 0x7F);          // the title row: no action at all
     testWheelOwnership();
+    testRefusalWindow();
     printf("test_ric_list_client OK\n");
     return 0;
 }

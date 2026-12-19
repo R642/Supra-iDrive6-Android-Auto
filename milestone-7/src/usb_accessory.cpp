@@ -22,7 +22,7 @@
 
 namespace nbt {
 
-static const int kMaxSessionsPerNode = 3;     // then the phone has to be replugged (it stays in accessory mode)
+static const int kMaxSessionsPerNode = 3;     // short sessions in a row; then the phone has to be replugged
 static const double kRetryGapS = 3.0;         // after a bridge that failed to start (no session ran)
 // Between sessions on the same accessory connection: aoap::sessionRetryGapS() (5 s, then 10 s).
 // A node can show up in /dev before its driver answers (or another client holds it): retry, without that
@@ -817,6 +817,7 @@ bool UsbAccessory::reapBridge(bool force) {
            end - b->start_s, (unsigned long long)b->bytes_in, (unsigned long long)b->bytes_out);
     AccessoryNode* n = findNode(b->node);
     if (n) {
+        n->sessions = aoap::sessionsAfterEnd(n->sessions, end - b->start_s);
         n->next_try_s = end + aoap::sessionRetryGapS(n->sessions);
         if (n->sessions < kMaxSessionsPerNode)
             aoap::usbLog("[UsbAccessory] next session on %s in %.0f s (attempt %d of %d)\n", b->node.c_str(),

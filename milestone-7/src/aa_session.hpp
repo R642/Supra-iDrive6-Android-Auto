@@ -141,6 +141,7 @@ private:
 
     bool sendFrame(uint8_t channel, uint8_t flags, const uint8_t* payload, size_t length);
     bool sendAll(const uint8_t* data, size_t length);
+    void setSendTimeout(int fd);                       // SO_SNDTIMEO = rxTimeoutMs() (0: none)
     std::vector<uint8_t> send_frame_scratch_;          // session thread: framed socket output, retains peak capacity
     std::vector<uint8_t> mic_message_scratch_;         // session thread: timestamped PCM plaintext
     bool sendSslHandshake(const std::vector<uint8_t>& tls_bytes);

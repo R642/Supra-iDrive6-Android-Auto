@@ -416,6 +416,13 @@ bool KombiMedia::kombiSeen() {
     return s;
 }
 
+bool KombiMedia::listOpen() {
+    pthread_mutex_lock(&mu_);
+    const bool o = running_ && listOpen_;
+    pthread_mutex_unlock(&mu_);
+    return o;
+}
+
 void* KombiMedia::workerStub(void* self) {
     static_cast<KombiMedia*>(self)->worker();
     return NULL;

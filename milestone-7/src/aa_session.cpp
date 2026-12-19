@@ -480,6 +480,7 @@ bool AASession::start(int client_fd) {
     pthread_mutex_lock(&fd_mutex_);
     client_fd_ = client_fd;
     pthread_mutex_unlock(&fd_mutex_);
+    setSendTimeout(client_fd);
     reassembly_.clear();
     reassembly_total_.clear();
     reassembly_wire_.clear();
@@ -891,6 +892,19 @@ bool AASession::sendBindingResponse(uint8_t channel) {
     return sendFrame(channel, 0x0B, &enc[0], enc.size());
 }
 
+// A phone that stops reading (its app hung, or USB stalled) fills the socket and send() used to block for good. The
+// session thread was then stuck here, so the no-data check in readExact() never ran and the last frame stayed on
+// screen until the phone was replugged. Writes now give up after the same limit as reads (NBT_RX_TIMEOUT_S, 0 = none).
+void AASession::setSendTimeout(int fd) {
+    const uint32_t ms = rxTimeoutMs();
+    if (fd < 0 || ms == 0) return;
+    struct timeval tv;
+    tv.tv_sec = ms / 1000u;
+    tv.tv_usec = (ms % 1000u) * 1000u;
+    if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) != 0)
+        printf("[AASession] send timeout not set (errno %d): a phone that stops reading can stall the session\n", errno);
+}
+
 bool AASession::sendAll(const uint8_t* data, size_t length) {
     size_t total = 0;
     while (total < length && isRunning()) {
@@ -899,6 +913,12 @@ bool AASession::sendAll(const uint8_t* data, size_t length) {
         ssize_t n = send(fd, data + total, length - total, 0);
         if (n < 0) {
             if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                // Ends the session: readExact() sees the socket close and the normal teardown runs.
+                printf("[AASession] Phone has not read for %u s: treating session as dead.\n",
+                       (unsigned)(rxTimeoutMs() / 1000u));
+                shutdown(fd, SHUT_RDWR);
+            }
             return false;
         }
         if (n == 0) return false;

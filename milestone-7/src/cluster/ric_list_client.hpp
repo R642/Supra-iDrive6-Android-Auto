@@ -53,7 +53,11 @@ class KombiListClient {
 public:
     static const uint16_t kDefaultPort = 30502;
     static const char* const kDefaultHost;   // 160.48.199.96
-    enum { kRateLimitMs = 500, kMaxRefusals = 3, kShowMs = 5000, kRowsShown = 3, kRtlChars = 24 };
+    // kMaxRefusals within kRefusalWindowMs end the feature for the run. A refusal that comes longer than that after the
+    // previous one starts the count again: a long drive collects the odd one-off refusal (a KOMBI that restarted its
+    // list service, a cluster waking up), and those must not add up to a permanent give-up hours later.
+    enum { kRateLimitMs = 500, kMaxRefusals = 3, kRefusalWindowMs = 600000, kShowMs = 5000, kRowsShown = 3,
+           kRtlChars = 24 };
 
     // What a thumb-wheel press means on the row the cursor is on. There is no play/pause: the title row is not a
     // menu option, so nothing can select it.
@@ -123,7 +127,11 @@ public:
     unsigned fades() const;        // how often the pop-up was faded out
     unsigned cursorMoves() const;  // cursor groups sent
     unsigned events() const;       // unsolicited frames the KOMBI sent us
-    bool handlesWheel() const;     // running, created at least once, not given up: the wheel belongs to this client
+    // The wheel belongs to this client only while our instance is alive on the KOMBI (created on the current socket,
+    // not disposed, a track to show) and the feature has not given up. Any other time - between a dispose and the next
+    // create, while the link is down or backing off, before the phone's first metadata of a session - the caller hands
+    // the wheel to the old path (iDrive's own list), so the wheel is never left with nobody acting on it.
+    bool handlesWheel() const;
 
     // What the create reply gave us (0 before one). Logged at create time; the accessors are for the log line, the
     // bench and the host test.
@@ -134,7 +142,8 @@ public:
     unsigned textCount() const;
     unsigned creates() const;      // create requests answered with a usable reply
     unsigned groups() const;       // painted groups (texts + list + ctrl + init, twice)
-    unsigned refusals() const;     // refused requests (0x21 / 0x22 / 0x27 / an unusable reply)
+    unsigned refusals() const;     // refused requests (0x21 / 0x22 / 0x27 / an unusable reply), the whole run
+    bool live() const;             // our instance exists on the KOMBI right now
     unsigned dropped() const;      // duplicate / stale answers skipped (the Supra answers twice)
     bool gaveUp() const;           // fail-closed: no more attempts this run
     bool running() const;
@@ -143,6 +152,7 @@ public:
     // and longest reconnect delay, and the connect / per-reply timeout.
     void setRateLimitMs(uint32_t ms);
     void setMaxRefusals(unsigned n);
+    void setRefusalWindowMs(uint32_t ms);
     void setBackoffMs(uint32_t first, uint32_t maxMs);
     void setIoTimeoutMs(int ms);
     void setShowMs(uint32_t ms);
@@ -198,6 +208,9 @@ private:
     uint32_t handle_, listModel_, stateModel_, textBase_;
     unsigned textCount_;
     unsigned creates_, groups_, refusals_, dropped_;
+    bool live_;                       // created on the current socket and not disposed / lost since
+    unsigned strikes_;                // refusals in the current window (worker only)
+    uint32_t lastRefusalMs_, refusalWindowMs_;
 
     std::string host_;
     uint16_t port_;
