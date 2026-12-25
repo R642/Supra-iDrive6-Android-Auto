@@ -423,6 +423,13 @@ bool KombiMedia::listOpen() {
     return o;
 }
 
+bool KombiMedia::trackListSeen() {
+    pthread_mutex_lock(&mu_);
+    const bool v = seenTrackList_;
+    pthread_mutex_unlock(&mu_);
+    return v;
+}
+
 void* KombiMedia::workerStub(void* self) {
     static_cast<KombiMedia*>(self)->worker();
     return NULL;

@@ -266,6 +266,8 @@ public:
     bool kombiSeen();
     // Is iDrive's track list on the cluster right now (as last seen on the wire)?
     bool listOpen();
+    // Has iDrive sent its three-row track list to the KOMBI at least once since start?
+    bool trackListSeen();
 
 private:
     static void* workerStub(void* self);

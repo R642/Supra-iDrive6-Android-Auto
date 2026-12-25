@@ -2413,16 +2413,19 @@ static void onKnobEvent(const nbt::car::CcsEvent& ev, void* user) {
                    "last turn: %s\n", a == nbt::riclist::kPressNext ? "Next title" : a == nbt::riclist::kPressPrev
                                                                       ? "Previous title" : w);
             if (a == nbt::riclist::kPressNone) why = w;
-        } else if (a == nbt::riclist::kPressNone && g_kombiList.running() && !g_kombiList.gaveUp() &&
-                   !g_kombiMedia.listOpen()) {
-            // A J29 with our own list on, but its instance is not up right now (reconnecting, waiting for the phone's
-            // track) and iDrive's list is not on the cluster either: the row the wheel's last notch picked, like on
-            // a MOST cluster. Needs a turn in the last 4 s, so a press on its own still sends nothing.
+        } else if (a == nbt::riclist::kPressNone && !g_kombiMedia.listOpen() &&
+                   ((g_kombiList.running() && !g_kombiList.gaveUp()) || !g_kombiMedia.trackListSeen())) {
+            // Neither list is on the cluster: our own list is on but its instance is not up right now (reconnecting,
+            // waiting for the phone's track), or iDrive has not sent its track list once this run. The second is
+            // every press on an Ethernet-KOMBI BMW (G01 log 2026-12-25) in native audio: iDrive only puts that list
+            // up for its own Bluetooth source, and our list is off there by default (Toyota only). The row the
+            // wheel's last notch picked, like on a MOST cluster. Needs a turn in the last 4 s, so a press on its own
+            // still sends nothing.
             const char* w = "";
             a = g_wheelTurns.press(monoMs(), &w);
-            printf("[KombiMedia] thumb-wheel press: our cluster list is not up and iDrive's is not open, row from the "
-                   "wheel's last turn: %s\n", a == nbt::riclist::kPressNext ? "Next title" :
-                                              a == nbt::riclist::kPressPrev ? "Previous title" : w);
+            printf("[KombiMedia] thumb-wheel press: no cluster list open (%s), row from the wheel's last turn: %s\n",
+                   g_kombiMedia.trackListSeen() ? "our list is not up" : "iDrive never sent its track list this run",
+                   a == nbt::riclist::kPressNext ? "Next title" : a == nbt::riclist::kPressPrev ? "Previous title" : w);
             if (a == nbt::riclist::kPressNone) why = w;
         }
         if (a == nbt::riclist::kPressNext) sendMediaKey(nbt::AAK_MEDIA_NEXT, "thumb-wheel press on Next title");
