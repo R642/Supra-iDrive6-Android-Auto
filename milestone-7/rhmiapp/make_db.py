@@ -43,6 +43,7 @@ TEXTS = {1: "Android Auto", 2: "Android Auto: Connecting...",   # 2 = entry text
          100046: "Saved.\\nBACK: back to the list",   # 100045 / 100046 = press-a-button page text (Richtext list, \n = line)
          100047: "Temperatures instead of map", 100048: "Temperatures in Fahrenheit",   # Cluster panel: the
          100049: "Media card before navigation",   # temperatures page and the cluster picture's priority
+         100050: "Gear instead of song title",     # Cluster panel: the car's gear as the cluster/HUD line
          53: "Disable Entertainment audio source",   # 53 = native audio: ticked = browser source instead of Entertainment (default off)
          52: "Nav prompts mixed into Music",   # 52 = native audio: ticked = prompts in the music mix (default off)
          51: "Switch 2 Finger Gesture to Mute",   # 51 = gesture checkbox (native audio; 50 is kept for PR #285)
@@ -382,6 +383,14 @@ TEMPS_TEXTS = {   # SUBMENU_LANGS order: de, es-ES, fr-FR, it, pt, ru, pl, hu, t
 }
 for _i, _lang in enumerate(SUBMENU_LANGS):
     for _id, _row in TEMPS_TEXTS.items():
+        LANG_TEXTS[_lang][_id] = _row[_i]
+GEAR_TEXTS = {   # SUBMENU_LANGS order: de, es-ES, fr-FR, it, pt, ru, pl, hu, tr
+    100050: ("Gang statt Songtitel", "Marcha en lugar del titulo", "Rapport au lieu du titre", "Marcia al posto del titolo",
+             "Marcha em vez do titulo", "Передача вместо названия песни", "Bieg zamiast tytulu", "Fokozat a cim helyett",
+             "Sarki adi yerine vites"),
+}
+for _i, _lang in enumerate(SUBMENU_LANGS):
+    for _id, _row in GEAR_TEXTS.items():
         LANG_TEXTS[_lang][_id] = _row[_i]
 MEDIA_CARD = {"de": "Medienkarte statt Karte (Kartenprofil im Kombi noetig)",
               "es-ES": "Tarjeta multimedia sin ruta (requiere perfil de mapa)",

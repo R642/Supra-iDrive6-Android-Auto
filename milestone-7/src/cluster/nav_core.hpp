@@ -157,12 +157,10 @@ private:
 
 // The daemon-side runtime: worker thread, setting, system-log watch, session hooks. One instance (g_kombiNav).
 //
-// The idle line with the gear in front: "D3 | Song - Artist", the gear alone with nothing else to show, the rest alone
-// with no gear known. Pure: host-tested in tests/test_kombi_nav.cpp.
+// The idle line with "gear in the cluster/HUD" on: the gear alone, in place of the song title or the clock (the song
+// leaves no room for both). Until the gear is known, the line it replaces. Pure: host-tested in tests/test_kombi_nav.cpp.
 inline std::string idleWithGear(const std::string& gear, const std::string& rest) {
-    if (gear.empty()) return rest;
-    if (rest.empty()) return gear;
-    return gear + " | " + rest;
+    return gear.empty() ? rest : gear;
 }
 
 // The cluster driver (cluster/display.hpp) is chosen once at start() by NBT_CLUSTER:
@@ -192,7 +190,7 @@ public:
     void setNowPlaying(const std::string& line);
     void postNightMode(bool night); // car state from main; copied under the existing worker mutex
     // The gear as a short text ("D3", "R", "" = not known yet), from the vehicle's raw gear callback (any thread).
-    // Shown at the front of the idle text when "gear in the cluster/HUD" is on.
+    // Shown as the idle text, in place of the song, when "gear instead of song title" is on.
     void setGear(const std::string& text);
     // From onSessionEnded (session thread).
     void onSessionEnded();
@@ -219,8 +217,8 @@ public:
     static bool clockSettingOn();
     static const char* kClockFlagFile;    // <data dir>/kombi-clock
     static const char* kClockManualFile;  // /opt/aa/kombi-clock
-    // "Gear in the cluster/HUD": the car's gear at the front of the idle text ("D3 | Song - Artist"), or alone when no
-    // song or clock is shown. Off by default; NBT_KOMBI_GEAR if set, else these flag files (no iDrive menu row yet). Like the
+    // "Gear instead of song title" (iDrive: Settings > Cluster panel): the car's gear ("D3", "P") as the idle text, in
+    // place of the song title and the clock. Off by default; NBT_KOMBI_GEAR if set, else these flag files. Like the
     // song title it is our own guidance panel, so a real turn replaces it and it needs the Ethernet KOMBI (j29 / g30).
     static bool gearSettingOn();
     static const char* kGearFlagFile;     // <data dir>/kombi-gear

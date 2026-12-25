@@ -45,6 +45,7 @@
       <raAction id="1733"/>
       <raAction id="1737"/>
       <raAction id="1741"/>
+      <raAction id="1745"/>
       <raAction id="1494"/>
       <raAction id="1495"/>
       <raAction id="1496"/>
@@ -197,6 +198,9 @@
       <textIdModel id="1739" textId="100048"><synonyms/></textIdModel>
       <raBoolModel id="1742"/>
       <textIdModel id="1743" textId="100049"><synonyms/></textIdModel>
+      <!-- Gear instead of song title (cluster/nav_core.hpp): the car's gear as the cluster/HUD idle text. -->
+      <raBoolModel id="1746"/>
+      <textIdModel id="1747" textId="100050"><synonyms/></textIdModel>
       <raBoolModel id="1551"/>
       <raBoolModel id="1552"/>
       <textIdModel id="1549" textId="100013"><synonyms/></textIdModel>
@@ -533,6 +537,7 @@
         <components>
           <checkbox action="470" id="473" model="471" text="Song title in gauge cluster" textModel="472"/>
           <checkbox action="1533" id="1536" model="1534" text="Day and time when no song plays" textModel="1535"/>
+          <checkbox action="1745" id="1748" model="1746" text="Gear instead of song title" textModel="1747"/>
           <checkbox action="1543" id="1546" model="1544" text="Media card instead of map (needs Cluster map profile)" textModel="1545"/>
           <button action="1540" id="1541" model="1542" text="Media card style"/>
           <checkbox action="1741" id="1744" model="1742" text="Media card before navigation" textModel="1743"/>

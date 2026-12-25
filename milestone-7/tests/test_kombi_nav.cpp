@@ -727,8 +727,8 @@ static void testApproachFromEnv() {
 }
 
 int main() {
-    // Gear in the cluster/HUD: in front of the idle text, alone, or not at all
-    assert(nbt::kombinav::idleWithGear("D3", "Sense - Band Maid") == "D3 | Sense - Band Maid");
+    // Gear instead of song title: the gear alone, the song or clock only while no gear is known
+    assert(nbt::kombinav::idleWithGear("D3", "Sense - Band Maid") == "D3");
     assert(nbt::kombinav::idleWithGear("R", "") == "R");
     assert(nbt::kombinav::idleWithGear("", "Sun 6:42 PM") == "Sun 6:42 PM");
     assert(nbt::kombinav::idleWithGear("", "").empty());

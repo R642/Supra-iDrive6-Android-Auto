@@ -516,6 +516,12 @@ const unsigned    kClusterPanelState = 20;
 const unsigned    kActKombiClock    = 1533;
 const unsigned    kKombiClockModel  = 1534;
 const char* const kKombiClockFlag   = "kombi-clock";
+// "Gear instead of song title" on the Cluster panel page: <checkbox action="1745" id="1748" model="1746"
+// textModel="1747">. Flag file kombi-gear, read by nbt-aad every second (cluster/nav_core.cpp gearEnabledNow()): the
+// car's gear is the cluster/HUD idle text in place of the song title and the clock. NBT_KOMBI_GEAR in nbt-aad.env wins.
+const unsigned    kActKombiGear     = 1745;
+const unsigned    kKombiGearModel   = 1746;
+const char* const kKombiGearFlag    = "kombi-gear";
 // "Media card instead of map (no route)" on the Cluster panel page: <checkbox action="1543" model="1544">, flag
 // kombi-card. Its style on the Media card style page (state 21, from Settings by hmiAction 1540): radio 1547
 // "Minimal" (model 1551) / 1548 "Square art" (model 1552), the flag kombi-card-square = square art. nbt-aad reads
@@ -3349,6 +3355,17 @@ bool onKombiClockToggle(void* /*app*/, const bmw::Parcel& /*args*/) {
     if (g_runApp) showKombiClock(g_runApp);
     return true;
 }
+bool g_kombiGearShown = false;
+void showKombiGear(bmw::PluginApp* app) {
+    app->updateModel(kKombiGearModel, nbt::flagSet(kKombiGearFlag));
+    g_kombiGearShown = true;
+}
+bool onKombiGearToggle(void* /*app*/, const bmw::Parcel& /*args*/) {
+    toggleFlagFile(kKombiGearFlag, "Gear instead of song title in gauge cluster/HUD (NBT_KOMBI_GEAR in nbt-aad.env wins; "
+                                   "nbt-aad reads it every second)");
+    if (g_runApp) showKombiGear(g_runApp);
+    return true;
+}
 bool g_kombiCardShown = false;
 void showKombiCard(bmw::PluginApp* app) {
     app->updateModel(kKombiCardModel, nbt::flagSet(kKombiCardFlag));
@@ -3407,6 +3424,7 @@ bool onClusterPanelFocus(void*, const bmw::Parcel& p) {
     if (focused && g_app) {
         showKombiMedia(g_app);
         showKombiClock(g_app);
+        showKombiGear(g_app);
         showKombiCard(g_app);
         showKombiPriority(g_app);
     }
@@ -3833,6 +3851,7 @@ void statusRunBody(bmw::PluginApp* app) {
     if (!g_kombiVideoShown) showKombiVideo(app);
     if (!g_kombiMediaShown) showKombiMedia(app);
     if (!g_kombiClockShown) showKombiClock(app);
+    if (!g_kombiGearShown) showKombiGear(app);
     if (!g_kombiCardShown) { showKombiCard(app); showCardStyle(app); }
     if (!g_gestureMuteShown) showGestureMute(app);
     if (!g_navPromptOwnShown) showNavPromptOwn(app);
@@ -4038,6 +4057,7 @@ const char* const kSettingsFlags[] = {
     kKombiMediaFlag, kGestureMuteFlag, kNavPromptMixFlag, kBrowserEntFlag, kRadioTileFlag,
     kKombiClockFlag, kKombiCardFlag, kKombiCardSquareFlag,   // Cluster panel / Media card style: restart too
     kKombiTempsFlag, kKombiTempsFFlag, kKombiCardFirstFlag,  // Cluster panel: temperatures, media card first
+    kKombiGearFlag,                                          // Cluster panel: gear instead of song title
 };
 // Every Settings control restarts nbt-aad on the way out when it changed: the flag files above, plus the choices
 // that are not plain flags (compared in settingsBackOnMainPage): car manufacturer, HUD profile, favourites bar,
@@ -4394,6 +4414,7 @@ bool appOnInit(bmw::PluginApp* self) {
     addAction(self, 1674, &onKeysPreset<1>);
     addAction(self, kActKombiMedia, &onKombiMediaToggle);
     addAction(self, kActKombiClock, &onKombiClockToggle);
+    addAction(self, kActKombiGear, &onKombiGearToggle);
     addAction(self, kActKombiCard, &onKombiCardToggle);
     addAction(self, kActKombiTemps, &onKombiTempsToggle);
     addAction(self, kActKombiTempsF, &onKombiTempsFToggle);

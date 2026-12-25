@@ -848,8 +848,8 @@ void KombiNav::start(most::Client* most) {
                clockEnabledNow() ? "ON" : "off", clock_forced_ >= 0 ? "NBT_KOMBI_CLOCK" : "iDrive menu / flag file",
                clock_24h_ ? "24 h" : "12 h (NBT_KOMBI_CLOCK_24H=1 for 24 h)", clockText().c_str());
     if (!display_->idleText("a").empty())
-        printf("[KombiNav] gear in the cluster/HUD %s (%s)\n", gearEnabledNow() ? "ON" : "off",
-               gear_forced_ >= 0 ? "NBT_KOMBI_GEAR" : "flag file kombi-gear");
+        printf("[KombiNav] gear instead of song title %s (%s)\n", gearEnabledNow() ? "ON" : "off",
+               gear_forced_ >= 0 ? "NBT_KOMBI_GEAR" : "iDrive menu / flag file");
     if (display_->idleText("a").empty() && gearEnabledNow())
         printf("[KombiNav] gear in the cluster/HUD is on, but the %s driver has no text of its own: nothing is shown\n",
                display_->name());
@@ -1013,7 +1013,7 @@ void KombiNav::tick(double now) {
             if (!clock && core_->idleShown()) core_->clear("day and time turned off");
         }
         if (gear != gear_enabled_) {
-            printf("[KombiNav] gear in the cluster/HUD turned %s\n", gear ? "ON" : "off");
+            printf("[KombiNav] gear instead of song title turned %s\n", gear ? "ON" : "off");
             gear_enabled_ = gear;
             if (!gear && core_->idleShown()) core_->clear("gear turned off");
         }
@@ -1047,7 +1047,7 @@ void KombiNav::tick(double now) {
     // Nothing playing (or the song title off): the day and time, when that is on. It changes once a minute, and the
     // idle text then goes up as an in-place update like a new title.
     if (playing.empty() && clock_enabled_) playing = clockText();
-    // The gear goes in front, so a shift is an in-place update like a new title.
+    // The gear in place of the song or clock: a shift is an in-place update like a new title.
     playing = idleWithGear(gear_text, playing);
 
     if (settings_.hud_night != night) {
