@@ -134,6 +134,7 @@ SRC_test_nav_prompt_policy :=
 SRC_test_speech_focus      := src/audio/speech_focus.cpp
 SRC_test_speech_format     :=
 SRC_test_route_policy      :=
+SRC_test_source_watch      :=
 SRC_test_screenshot_png    :=
 SRC_test_screenshot_cmd    := src/screenshot.cpp
 SRC_test_sdr               := src/sdr_builder.cpp

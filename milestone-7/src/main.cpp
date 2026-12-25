@@ -87,6 +87,7 @@
 #include "audio/a2i_audio.hpp"
 #include "audio/backend.hpp"
 #include "audio/browser_audio.hpp"
+#include "audio/source_watch.hpp"
 #include "volume.hpp"
 #include "volume_osd.hpp"
 #include "volume_pill.hpp"
@@ -266,6 +267,7 @@ static void onFavouriteTouch(const nbt::most::View& m, void*) {
 // instance owns UDP 127.0.0.1:52790; a later instance finds the port taken, sends "show" to the running daemon
 // and exits before touching the screen, firewall or Bluetooth. "show" puts the overlay back on top, "quit" stops.
 static volatile sig_atomic_t g_showReq = 0;
+static volatile sig_atomic_t g_pickReq = 0;   // iDrive app: the driver picked Android Auto (entry, favourite key, Start)
 static volatile sig_atomic_t g_hideReq = 0;   // iDrive app: a hard key took iDrive away from our held state (Fork F)
 static int g_ctlFd = -1;
 
@@ -512,6 +514,11 @@ static void* ctlThread(void*) {
             continue;
         }
         if (!strncmp(buf, "show", 4)) { printf("[Ctl] 'show' from a second launch (iDrive menu): overlay to front.\n"); g_showReq = 1; }
+        else if (!strncmp(buf, "pick", 4)) {
+            // Only the driver's own choice of Android Auto in iDrive, never an automatic return ("show" is both).
+            printf("[Ctl] 'pick' from the iDrive app: the driver chose Android Auto in iDrive.\n");
+            g_pickReq = 1;
+        }
         else if (!strncmp(buf, "gear ", 5)) {
             int g = atoi(buf + 5);
             if (g != g_gear) printf("[Gear] gear %d -> %d (from iDrive app)\n", (int)g_gear, g);
@@ -1913,6 +1920,15 @@ static void* diagThread(void*) {
 // the overlay and the gain belong together: every change goes through volumeApply().
 static nbt::VolumeOsd  g_volumeOsd;
 static nbt::BrowserAudio* g_browserAudio = NULL;
+// Native audio: the car's active audio connections, one [Source] line per change (audio/source_watch.hpp). Log only.
+// DSI callback thread, the only one that touches g_sourceWatch after start-up.
+static nbt::SourceWatch g_sourceWatch;
+static void onConnectionTable(const nbt::most::View& m, void*) {
+    if (!g_browserAudio) return;
+    g_sourceWatch.setConn(g_browserAudio->conn());   // 0xb8 once the Entertainment input did not open
+    std::string line;
+    if (g_sourceWatch.apply(m.len ? m.data : NULL, m.len, line, NULL)) printf("[Source] %s\n", line.c_str());
+}
 
 // The level the car reports on FBlock 0x20 is the amplifier's own master volume, which already governs our Android Auto
 // output -- so by default the overlay only mirrors it. Re-applying the same curve on the AA mixer would attenuate twice.
@@ -3153,6 +3169,13 @@ int main(int argc, char* argv[]) {
     if (!g_most.requireConsumer("vehicle sensors", g_vehicle.attach(g_most, vehicle)))
         printf("[Main] car speed, gear and parking brake failed to start.\n");
     g_engineTemps.start(&onEngineTemps, NULL);   // idle (no MOST client) until the temperatures page is ticked
+    if (g_browserAudio && g_browserAudio->conn()) {
+        if (g_most.requireConsumer("audio source watch",
+                                   g_most.addRoute(nbt::kMostFBlockConnectionMaster, nbt::most::kAny, nbt::kMostFktConnectionTable,
+                                                   nbt::most::kOpStatus, &onConnectionTable, NULL)))
+            printf("[Source] following the car's audio connections for Android Auto's 0x%x (log only)\n",
+                   (unsigned)g_browserAudio->conn());
+    }
     if (nbt::radioTileEnabled()) {
         printf("[RadioTile] on (Settings checkbox or NBT_RADIO_TILE=1): the iDrive radio in the Android Auto media tile, "
                "channel 18\n");
@@ -3393,6 +3416,10 @@ int main(int argc, char* argv[]) {
             force_show = true;                           // re-assert even if we think it is up (HMI may have reordered layers)
             if (was_park) { park_dismissed = true; printf("[Park] Android Auto chosen during park assist: kept until it ends\n"); }
             if (was_camera) { camera_dismissed = true; printf("[Camera] Android Auto chosen over the camera view: kept until it closes\n"); }
+        }
+        if (g_pickReq) {                                 // the driver picked Android Auto in iDrive: its music too
+            g_pickReq = 0;
+            if (g_browserAudio && act) g_browserAudio->reclaim("Android Auto picked in iDrive");
         }
         bool reverse = gear_action && g_gear == gear_reverse;
         if (reverse != was_reverse) {

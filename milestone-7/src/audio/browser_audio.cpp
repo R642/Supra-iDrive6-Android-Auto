@@ -519,6 +519,25 @@ void BrowserAudio::refocus(const char* why) {
     route_.build(conn_, &routeGrantedThunk, this, 0);
 }
 
+void BrowserAudio::reclaim(const char* why) {
+    if (!conn_ || !route_.available()) return;
+    const bool media_open = stream_[MEDIA].in.started;
+    pthread_mutex_lock(&lock_);
+    const RoutePolicy::State st = route_policy_.state();
+    const bool go = route_policy_.reclaim(media_open);
+    pthread_mutex_unlock(&lock_);
+    if (!go) {
+        printf("[Browser] %s: connection 0x%x left as it is (route %s, AA music %s)\n", why, conn_,
+               RoutePolicy::stateName(st), media_open ? "playing" : "not playing");
+        return;
+    }
+    printf("[Browser] %s: AA music is playing, requesting connection 0x%x again (takes the speakers back if iDrive "
+           "was on another source)\n", why, conn_);
+    const uint32_t t = (uint32_t)nowMs();
+    last_build_ms_ = t ? t : 1u;
+    route_.build(conn_, &routeGrantedThunk, this, 0);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Mixer thread
 // ---------------------------------------------------------------------------------------------------------------

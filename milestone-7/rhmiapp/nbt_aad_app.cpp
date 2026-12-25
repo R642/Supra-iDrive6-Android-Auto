@@ -1041,6 +1041,16 @@ void sendShow() {
     sendToDaemon("show");
 }
 
+// The driver's own choice of Android Auto (the Open Android Auto entry or its favourite key, Start): never sent for an
+// automatic return. Beyond "show": with native audio, nbt-aad asks for its audio source again if the phone is playing
+// music, which takes the speakers back when iDrive was moved to another source meanwhile (BrowserAudio::reclaim).
+// That makes this entry Android Auto's row among the Media/Radio sources. iDrive's media screen after that request is
+// the #466 case (reholdOverOwnSource).
+void sendPick(const char* from) {
+    sendToDaemon("pick");
+    alog("%s: told nbt-aad the driver picked Android Auto (native audio: its music takes the speakers back)", from);
+}
+
 int g_lastDayNight = -1000;
 
 bool onDayNightChanged(void* /*app*/, const bmw::BasicString<unsigned short>& value) {
@@ -3958,9 +3968,11 @@ bool onEntryAction(void* self, const bmw::Parcel& /*args*/) {
     switch (a) {
     case nbt::entrykey::kNothing:
         alog("entry: Android Auto is already on screen");
+        sendPick("entry");
         return true;
     case nbt::entrykey::kShow:
         startDaemonOrShow();
+        sendPick("entry");
         return true;
     case nbt::entrykey::kMenu:
         break;
@@ -3993,6 +4005,7 @@ bool onStartRow(void*, const bmw::Parcel&) {
     if (g_stopPid) { alog("start ignored: a stop/restart is in progress"); return true; }
     bootGuardReset("menu Start");
     startDaemonOrShow();
+    sendPick("menu Start");                              // just launched: nobody listens yet, and nothing to take back
     return true;
 }
 

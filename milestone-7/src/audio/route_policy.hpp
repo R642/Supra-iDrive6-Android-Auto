@@ -115,6 +115,13 @@ public:
         return (state_ == BUILDING || state_ == ROUTED) && (media_open || mediaRecent(now, last_media_ms));
     }
 
+    // The driver picked Android Auto in iDrive (the Media/Radio entry, its favourite key, Start). iDrive may have moved
+    // to another source since the grant (radio, Bluetooth: the car tells nobody, the state stays ROUTED and the phone
+    // keeps playing into a source nobody hears): true = build the connection again, which takes the speakers back.
+    // Only while the phone's media stream is open, so opening Android Auto for the map leaves the radio alone.
+    // IDLE: an open stream builds by itself; BUILDING / RELEASING: a build or a remove is already on its way.
+    bool reclaim(bool media_open) const { return state_ == ROUTED && media_open; }
+
 private:
     uint64_t mediaHoldMs() const { return cfg_.idle_s > 0 ? (uint64_t)cfg_.idle_s * 1000u : 0; }
 

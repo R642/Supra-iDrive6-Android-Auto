@@ -93,6 +93,11 @@ public:
     virtual void onMicClosed();
     // Ask for the connection again in case the voice scenario moved the car off it.
     void refocus(const char* why);
+    // The driver picked Android Auto in iDrive (control message "pick"): take the speakers back from the source iDrive
+    // was moved to meanwhile, if the phone is playing music (RoutePolicy::reclaim). Any thread. Not NBT_BROWSER_REFOCUS.
+    void reclaim(const char* why);
+    // The connection the mix is routed on (0 = none): what a connection-table watcher looks for. After init().
+    uint32_t conn() const { return conn_; }
     // Live media gain 0..1 (the volume slider). Ramped inside the mixer, safe from any thread; 0 = silent.
     void setMediaGain(float g);
     // Shutdown starts: drops the queued nav prompt focus requests.

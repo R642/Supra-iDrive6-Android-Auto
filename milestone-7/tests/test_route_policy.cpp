@@ -205,6 +205,23 @@ int main() {
         CHECK(!q.carriesMedia(10000000, false, 0));
     }
 
+    // 15. reclaim (the driver picked Android Auto in iDrive): only a granted source with the phone's music stream open
+    // is built again. iDrive on the radio leaves the state at ROUTED, so that is the one state to rebuild from.
+    {
+        RoutePolicy p;
+        CHECK(!p.reclaim(true));                    // idle: an open stream builds by itself
+        CHECK(p.tryBuild(1000));
+        CHECK(!p.reclaim(true));                    // building: already on its way
+        p.granted(1200);
+        CHECK(p.reclaim(true));                     // granted, music playing: take the speakers back
+        CHECK(!p.reclaim(false));                   // granted, nothing playing: the radio stays (Android Auto for the map)
+        CHECK(p.state() == RoutePolicy::ROUTED);    // asking changes nothing
+        CHECK(p.startRelease(5000));
+        CHECK(!p.reclaim(true));                    // releasing: the remove comes first, then the stream builds again
+        p.released();
+        CHECK(!p.reclaim(true));
+    }
+
     if (fails) { printf("test_route_policy: %d failure(s)\n", fails); return 1; }
     printf("test_route_policy OK\n");
     return 0;

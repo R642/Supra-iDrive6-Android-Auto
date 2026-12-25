@@ -1416,6 +1416,14 @@ Car-verified; the default in v1.8.61..v1.8.65. Since v1.8.66 Bluetooth is the de
   ms after it, so the radio is cut only for the prompt. Audio that arrives before the car grants the source waits, so
   the start of a prompt is not cut off.
 - Calls are unchanged (Bluetooth hands-free). Whether `0xb8` comes back by itself after a call is not known yet.
+- Another source picked in iDrive (radio, Bluetooth, USB) takes the speakers; the car does not tell nbt-aad, and the
+  phone plays on unheard. To get Android Auto's music back, pick **Open Android Auto** in Media/Radio (or its
+  favourite key, or Android Auto -> Start): the iDrive app sends `pick`, and if the phone's music stream is open the
+  daemon asks for its connection again (`[Browser] Android Auto picked in iDrive: ...`). With nothing playing on the
+  phone the radio is left alone, so opening Android Auto for the map does not cut it. Automatic returns to Android
+  Auto never do this.
+- `[Source] car audio connections: ...` logs the car's connection table (MOST ConnectionMaster `C03`) each time it
+  changes, with the standing of Android Auto's own connection (`playing`, `held`, `not there`). Log only.
 
 What to look for in the log: `[Main] audio mode: browser`, `[SDR] added channel 16`, `[AASession] ch N audio sink
 offers: ..`, `[AASession] ch N audio start: config K = .. Hz`, `[Browser] PCM open: card ..`,
