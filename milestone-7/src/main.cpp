@@ -2353,6 +2353,11 @@ static void onCarGear(int aaGear, void* user) {
     static_cast<nbt::AASession*>(user)->postCarGear(aaGear);
 }
 
+// The car's raw gear code when it changes (DSI callback thread, or the control thread) -> the cluster/HUD gear text.
+static void onCarGearRaw(int raw, void* user) {
+    static_cast<nbt::kombinav::KombiNav*>(user)->setGear(nbt::car::gearHudText(raw, nbt::hudGearFirstRaw()));
+}
+
 // The car's parking brake when it changes (DSI callback thread) -> AA PARKING_BRAKE sensor.
 static void onCarParkingBrake(bool on, void* user) {
     static_cast<nbt::AASession*>(user)->postCarParkingBrake(on);
@@ -3170,6 +3175,8 @@ int main(int argc, char* argv[]) {
     else printf("[Main] car speed -> Android Auto off (NBT_CAR_SPEED=0).\n");
     if (nbt::carGearEnabled()) vehicle.gear = &onCarGear;
     else printf("[Main] car gear -> Android Auto off (NBT_CAR_GEAR=0).\n");
+    vehicle.gearRaw = &onCarGearRaw;               // logs each raw code; shown only with gear in the cluster/HUD on
+    vehicle.gearRawUser = &g_kombiNav;
     if (nbt::carParkingBrakeEnabled()) vehicle.parkingBrake = &onCarParkingBrake;
     else printf("[Main] car parking brake -> Android Auto off (NBT_CAR_PARKING_BRAKE=0).\n");
     if (!g_most.requireConsumer("vehicle sensors", g_vehicle.attach(g_most, vehicle)))

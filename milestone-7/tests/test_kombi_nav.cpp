@@ -727,6 +727,11 @@ static void testApproachFromEnv() {
 }
 
 int main() {
+    // Gear in the cluster/HUD: in front of the idle text, alone, or not at all
+    assert(nbt::kombinav::idleWithGear("D3", "Sense - Band Maid") == "D3 | Sense - Band Maid");
+    assert(nbt::kombinav::idleWithGear("R", "") == "R");
+    assert(nbt::kombinav::idleWithGear("", "Sun 6:42 PM") == "Sun 6:42 PM");
+    assert(nbt::kombinav::idleWithGear("", "").empty());
     // "Disable logging": env wins, then the checkbox
     assert(nbt::noLogWanted(NULL, false) == false);
     assert(nbt::noLogWanted(NULL, true)  == true);

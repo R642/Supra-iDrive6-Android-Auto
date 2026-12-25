@@ -64,6 +64,17 @@ inline bool carGearEnabled() {
 }
 
 // The car's parking brake (MOST 05/00 fkt CB5, car/vehicle), default on. NBT_CAR_PARKING_BRAKE=0 / off / no disables it.
+// Gear in the cluster/HUD: the raw fkt 228 code of first gear, NBT_HUD_GEAR_FIRST (0..14, default 5). 0 shows D with no
+// number. The default is a guess from car/vehicle.hpp's note until a drive log maps the codes.
+inline int hudGearFirstRaw() {
+    const char* e = getenv("NBT_HUD_GEAR_FIRST");
+    if (!e || !*e) return 5;
+    char* end = NULL;
+    long v = strtol(e, &end, 10);
+    if (*end || v < 0 || v > 14) return 5;
+    return (int)v;
+}
+
 inline bool carParkingBrakeEnabled() {
     return envFlag("NBT_CAR_PARKING_BRAKE") != 0;
 }

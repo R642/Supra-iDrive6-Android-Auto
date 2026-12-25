@@ -22,7 +22,9 @@
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <string>
 
 namespace nbt {
 namespace car {
@@ -215,6 +217,22 @@ private:
 typedef void (*CarSpeedCb)(const CarSpeedSample& speed, void* user);
 typedef void (*CarGearCb)(int aaGear, void* user);              // AaGear
 typedef void (*CarParkingBrakeCb)(bool on, void* user);
+typedef void (*CarGearRawCb)(int raw, void* user);              // the raw fkt 228 code, every time it changes
+
+// The gear as a short HUD text: P, R, N, D, or D1, D2... for the forward gears. firstForward is the raw code of first gear
+// (NBT_HUD_GEAR_FIRST, default 5, from the fkt 228 note above; 0 = never a number, D only). Raw codes from 4 up that sit
+// below firstForward are D. "" for a code that says nothing. Not car-verified: the number mapping is a guess until a drive
+// log shows which raw code each gear sends.
+inline std::string gearHudText(int raw, int firstForward) {
+    if (raw == kVehicleGearPark) return "P";
+    if (raw == kVehicleGearReverse) return "R";
+    if (raw == kVehicleGearNeutral) return "N";
+    if (raw < kVehicleGearDriveFirst || raw > kVehicleGearDriveLast) return std::string();
+    if (firstForward <= 0 || raw < firstForward) return "D";
+    char buf[8];
+    snprintf(buf, sizeof(buf), "D%d", raw - firstForward + 1);
+    return buf;
+}
 
 // A NULL callback turns that signal off.
 struct CarVehicleCallbacks {
@@ -222,7 +240,12 @@ struct CarVehicleCallbacks {
     CarGearCb gear;
     CarParkingBrakeCb parkingBrake;
     void* user;
-    CarVehicleCallbacks() : speed(NULL), gear(NULL), parkingBrake(NULL), user(NULL) {}
+    // Optional, with its own user: the raw gear code whenever it changes, from fkt 228, or from the iDrive app until fkt 228
+    // has said something (the same rule as gear). Codes that say nothing are not passed on. Logged on each change, so a
+    // drive log shows which raw code each forward gear sends.
+    CarGearRawCb gearRaw;
+    void* gearRawUser;
+    CarVehicleCallbacks() : speed(NULL), gear(NULL), parkingBrake(NULL), user(NULL), gearRaw(NULL), gearRawUser(NULL) {}
 };
 
 // A consumer of the observe-only MOST client: up to four routes and no device-controller keys, like car GPS. It hands on each
@@ -251,6 +274,7 @@ private:
     void onGear(const most::View& m);
     void onParkingBrake(const most::View& m);
     void reportGear(const CarStateFilter::Result& r, const char* source);   // with gearMutex_ held
+    void reportGearRaw(int raw, const char* source);                        // with gearMutex_ held
 
     CarSpeedFilter filter_;         // only touched on the DSI callback thread
     CarStateFilter brake_;          // only touched on the DSI callback thread
@@ -259,6 +283,7 @@ private:
     pthread_mutex_t gearMutex_;
     CarStateFilter gear_;           // guarded by gearMutex_
     bool mostGearHeard_;            // guarded by gearMutex_: fkt 228 has said something, so the app's gear no longer counts
+    int lastGearRaw_;               // guarded by gearMutex_: the last raw code passed to gearRaw, -1 before the first
     CarVehicleCallbacks callbacks_; // gear guarded by gearMutex_, as gearFromApp can run before attach. The rest is set before start.
 };
 

@@ -157,6 +157,14 @@ private:
 
 // The daemon-side runtime: worker thread, setting, system-log watch, session hooks. One instance (g_kombiNav).
 //
+// The idle line with the gear in front: "D3 | Song - Artist", the gear alone with nothing else to show, the rest alone
+// with no gear known. Pure: host-tested in tests/test_kombi_nav.cpp.
+inline std::string idleWithGear(const std::string& gear, const std::string& rest) {
+    if (gear.empty()) return rest;
+    if (rest.empty()) return gear;
+    return gear + " | " + rest;
+}
+
 // The cluster driver (cluster/display.hpp) is chosen once at start() by NBT_CLUSTER:
 //   j29 / g30      the shared SOME/IP Guidance driver; default selected by CLUSTER_PROFILE
 //   6wa            an F-series 6WA's MOST HUDTerminal (cluster/hud6wa_display.hpp), through the MOST client passed to
@@ -183,6 +191,9 @@ public:
     // Shown as the cluster's idle text when "now playing in the cluster" is on and the driver has one (the 6WA).
     void setNowPlaying(const std::string& line);
     void postNightMode(bool night); // car state from main; copied under the existing worker mutex
+    // The gear as a short text ("D3", "R", "" = not known yet), from the vehicle's raw gear callback (any thread).
+    // Shown at the front of the idle text when "gear in the cluster/HUD" is on.
+    void setGear(const std::string& text);
     // From onSessionEnded (session thread).
     void onSessionEnded();
     // From the fatal-signal handler: async-signal-safe cancel if an arrow may be up.
@@ -208,6 +219,12 @@ public:
     static bool clockSettingOn();
     static const char* kClockFlagFile;    // <data dir>/kombi-clock
     static const char* kClockManualFile;  // /opt/aa/kombi-clock
+    // "Gear in the cluster/HUD": the car's gear at the front of the idle text ("D3 | Song - Artist"), or alone when no
+    // song or clock is shown. Off by default; NBT_KOMBI_GEAR if set, else these flag files (no iDrive menu row yet). Like the
+    // song title it is our own guidance panel, so a real turn replaces it and it needs the Ethernet KOMBI (j29 / g30).
+    static bool gearSettingOn();
+    static const char* kGearFlagFile;     // <data dir>/kombi-gear
+    static const char* kGearManualFile;   // /opt/aa/kombi-gear
     static const char* kShownFile;    // /dev/shmem/nbt-aad-kombi-nav.shown: an arrow may be up (survives a SIGKILL)
     // How `sloginfo -w` is started, tried in this order until one works (the HU's posix_spawn refused all paths on
     // the car, 2026-11-01): posix_spawn with file actions, QNX spawn() with an fd map (QNX only), popen.
@@ -230,12 +247,14 @@ private:
     bool enabledNow() const;
     bool mediaEnabledNow() const;
     bool clockEnabledNow() const;
+    bool gearEnabledNow() const;
     std::string clockText() const;
     void markShown(bool on, bool force = false);
 
     pthread_mutex_t mu_;
     NavMessages msgs_;           // guarded by mu_
     std::string now_playing_;    // guarded by mu_
+    std::string gear_text_;      // guarded by mu_
     double last_msg_t_;          // guarded by mu_
     bool night_mode_;          // guarded by mu_; last valid car state, default legacy day
     bool session_ended_;         // guarded by mu_
@@ -256,12 +275,14 @@ private:
     int forced_;                 // NBT_KOMBI_NAV: -1 unset, 0 off, 1 on
     int media_forced_;           // NBT_KOMBI_MEDIA: -1 unset, 0 off, 1 on
     int clock_forced_;           // NBT_KOMBI_CLOCK: -1 unset, 0 off, 1 on
+    int gear_forced_;            // NBT_KOMBI_GEAR: -1 unset, 0 off, 1 on
     bool clock_24h_;             // NBT_KOMBI_CLOCK_24H=1
 
     // worker-thread state
     bool enabled_;
     bool media_enabled_;
     bool clock_enabled_;
+    bool gear_enabled_;
     double t_setting_;
     bool prev_guidance_;
     bool disabled_session_;      // KOMBI rejected a frame: off until the next session

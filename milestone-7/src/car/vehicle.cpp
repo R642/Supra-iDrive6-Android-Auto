@@ -17,7 +17,7 @@ static const char* aaGearName(int aaGear) {
     return "?";
 }
 
-CarVehicle::CarVehicle() : brake_(&parkingBrakeToAa), gear_(&gearToAa), mostGearHeard_(false) {
+CarVehicle::CarVehicle() : brake_(&parkingBrakeToAa), gear_(&gearToAa), mostGearHeard_(false), lastGearRaw_(-1) {
     pthread_mutex_init(&gearMutex_, NULL);
 }
 
@@ -34,7 +34,7 @@ bool CarVehicle::attach(most::Client& client, const CarVehicleCallbacks& callbac
     if (callbacks.speed)
         ok = client.addRoute(kVehicleFBlock, kVehicleInst, kCarSpeedFkt, most::kOpStatus, &CarVehicle::speedTramp, this) &&
              client.addRoute(kVehicleFBlock, kVehicleInst, kDrivingConditionFkt, most::kOpStatus, &CarVehicle::conditionTramp, this);
-    if (ok && (callbacks.speed || callbacks.gear))      // speed takes its direction from the gear too
+    if (ok && (callbacks.speed || callbacks.gear || callbacks.gearRaw))      // speed takes its direction from the gear too
         ok = client.addRoute(kVehicleFBlock, kVehicleInst, kVehicleGearFkt, most::kOpStatus, &CarVehicle::gearTramp, this);
     if (ok && callbacks.parkingBrake)
         ok = client.addRoute(kVehicleFBlock, kVehicleInst, kParkingBrakeFkt, most::kOpStatus, &CarVehicle::parkingBrakeTramp, this);
@@ -50,6 +50,9 @@ bool CarVehicle::attach(most::Client& client, const CarVehicleCallbacks& callbac
                kVehicleFBlock, kVehicleInst, kCarSpeedFkt, kDrivingConditionFkt, kVehicleGearFkt);
     if (callbacks.gear)
         printf("[Vehicle] gear: MOST %02X/%02X fkt %03X -> Android Auto GEAR, from the iDrive app until that function reports\n",
+               kVehicleFBlock, kVehicleInst, kVehicleGearFkt);
+    if (callbacks.gearRaw)
+        printf("[Vehicle] raw gear codes: MOST %02X/%02X fkt %03X logged on each change (gear in cluster/HUD)\n",
                kVehicleFBlock, kVehicleInst, kVehicleGearFkt);
     if (callbacks.parkingBrake)
         printf("[Vehicle] parking brake: MOST %02X/%02X fkt %03X -> Android Auto PARKING_BRAKE\n", kVehicleFBlock, kVehicleInst,
@@ -95,20 +98,32 @@ void CarVehicle::reportGear(const CarStateFilter::Result& r, const char* source)
     callbacks_.gear(r.value, callbacks_.user);
 }
 
+void CarVehicle::reportGearRaw(int raw, const char* source) {
+    if (!callbacks_.gearRaw || gearToAa(raw) < 0 || raw == lastGearRaw_) return;
+    printf("[Vehicle] gear raw %d -> %d (from %s)\n", lastGearRaw_, raw, source);
+    lastGearRaw_ = raw;
+    callbacks_.gearRaw(raw, callbacks_.gearRawUser);
+}
+
 void CarVehicle::onGear(const most::View& m) {
     filter_.feedGear(m.data, m.len);
     pthread_mutex_lock(&gearMutex_);
-    if (callbacks_.gear) {
+    if (callbacks_.gear || callbacks_.gearRaw) {
         const CarStateFilter::Result r = gear_.feed(m.data, m.len);
         if (r.known) mostGearHeard_ = true;
-        reportGear(r, "MOST");
+        if (callbacks_.gear) reportGear(r, "MOST");
+        if (r.known) reportGearRaw(r.raw, "MOST");
     }
     pthread_mutex_unlock(&gearMutex_);
 }
 
 void CarVehicle::gearFromApp(int raw) {
     pthread_mutex_lock(&gearMutex_);
-    if (callbacks_.gear && !mostGearHeard_) reportGear(gear_.feedRaw(raw), "the iDrive app");
+    if ((callbacks_.gear || callbacks_.gearRaw) && !mostGearHeard_) {
+        const CarStateFilter::Result r = gear_.feedRaw(raw);
+        if (callbacks_.gear) reportGear(r, "the iDrive app");
+        if (r.known) reportGearRaw(r.raw, "the iDrive app");
+    }
     pthread_mutex_unlock(&gearMutex_);
 }
 

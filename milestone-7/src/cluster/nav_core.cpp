@@ -403,6 +403,7 @@ bool kombiNavFlagSet() {
 
 const char* const kKombiMediaFlagName = "kombi-media";
 const char* const kKombiClockFlagName = "kombi-clock";
+const char* const kKombiGearFlagName = "kombi-gear";
 
 // "Now playing in the cluster": the same pair of files, or a host test's paths.
 bool kombiMediaFlagSet() {
@@ -417,6 +418,12 @@ bool kombiClockFlagSet() {
     return (KombiNav::kClockFlagFile && access(KombiNav::kClockFlagFile, F_OK) == 0) ||
            (KombiNav::kClockManualFile && access(KombiNav::kClockManualFile, F_OK) == 0);
 }
+// "Gear in the cluster/HUD": the same pair of files, or a host test's paths.
+bool kombiGearFlagSet() {
+    if (!KombiNav::kGearFlagFile && !KombiNav::kGearManualFile) return nbt::flagSet(kKombiGearFlagName);
+    return (KombiNav::kGearFlagFile && access(KombiNav::kGearFlagFile, F_OK) == 0) ||
+           (KombiNav::kGearManualFile && access(KombiNav::kGearManualFile, F_OK) == 0);
+}
 } // namespace
 
 const char* KombiNav::kFlagFile = NULL;     // NULL: nbt::flagSet(kKombiNavFlagName)
@@ -426,11 +433,14 @@ const char* KombiNav::kMediaFlagFile = NULL;      // NULL: nbt::flagSet(kKombiMe
 const char* KombiNav::kMediaManualFile = NULL;
 const char* KombiNav::kClockFlagFile = NULL;      // NULL: nbt::flagSet(kKombiClockFlagName)
 const char* KombiNav::kClockManualFile = NULL;
+const char* KombiNav::kGearFlagFile = NULL;       // NULL: nbt::flagSet(kKombiGearFlagName)
+const char* KombiNav::kGearManualFile = NULL;
 unsigned KombiNav::kWatchSkip = 0;
 
 KombiNav::KombiNav()
     : last_msg_t_(0), night_mode_(false), session_ended_(false), quit_(false), started_(false), handle_(nbt::cluster::buildGuidanceProfile().handle),
-      host_(nbt::cluster::buildGuidanceProfile().host), port_(nbt::cluster::buildGuidanceProfile().port), yield_enabled_(true), oem_prev_route_(false), oem_sent_(false), forced_(-1), media_forced_(-1), clock_forced_(-1), clock_24h_(false), enabled_(false), media_enabled_(false), clock_enabled_(false),
+      host_(nbt::cluster::buildGuidanceProfile().host), port_(nbt::cluster::buildGuidanceProfile().port), yield_enabled_(true), oem_prev_route_(false), oem_sent_(false), forced_(-1), media_forced_(-1), clock_forced_(-1), gear_forced_(-1), clock_24h_(false), enabled_(false), media_enabled_(false), clock_enabled_(false),
+      gear_enabled_(false),
       t_setting_(-1e9), prev_guidance_(false),
       disabled_session_(false), backoff_until_(0), link_failures_(0), marked_(false), fallback_noted_(false),
       watch_pid_(-1), watch_fd_(-1),
@@ -542,6 +552,25 @@ bool KombiNav::clockSettingOn() {
     int f = envFlag("NBT_KOMBI_CLOCK");
     if (f >= 0) return f == 1;
     return kombiClockFlagSet();
+}
+
+bool KombiNav::gearSettingOn() {
+    if (mapOwnsGuidance()) return false;
+    int f = envFlag("NBT_KOMBI_GEAR");
+    if (f >= 0) return f == 1;
+    return kombiGearFlagSet();
+}
+
+bool KombiNav::gearEnabledNow() const {
+    if (mapOwnsGuidance()) return false;
+    if (gear_forced_ >= 0) return gear_forced_ == 1;
+    return kombiGearFlagSet();
+}
+
+void KombiNav::setGear(const std::string& text) {
+    pthread_mutex_lock(&mu_);
+    gear_text_ = text;
+    pthread_mutex_unlock(&mu_);
 }
 
 bool KombiNav::clockEnabledNow() const {
@@ -784,6 +813,7 @@ void KombiNav::start(most::Client* most) {
     envNumber("NBT_KOMBI_MEDIA_REFRESH_S", 0, 600, settings_.media_refresh_s);
     envNumber("NBT_KOMBI_MEDIA_SHOW_S", 0, 600, settings_.media_show_s);
     clock_forced_ = envFlag("NBT_KOMBI_CLOCK");
+    gear_forced_ = envFlag("NBT_KOMBI_GEAR");
     clock_24h_ = envFlag("NBT_KOMBI_CLOCK_24H") == 1;
     e = getenv("NBT_KOMBI_NAV_INPLACE");
     if (e && *e && e[0] >= '0' && e[0] <= '2' && !e[1]) settings_.inplace = e[0] - '0';
@@ -817,6 +847,12 @@ void KombiNav::start(most::Client* most) {
         printf("[KombiNav] day and time in the cluster when no song plays %s (%s), %s clock, now '%s'\n",
                clockEnabledNow() ? "ON" : "off", clock_forced_ >= 0 ? "NBT_KOMBI_CLOCK" : "iDrive menu / flag file",
                clock_24h_ ? "24 h" : "12 h (NBT_KOMBI_CLOCK_24H=1 for 24 h)", clockText().c_str());
+    if (!display_->idleText("a").empty())
+        printf("[KombiNav] gear in the cluster/HUD %s (%s)\n", gearEnabledNow() ? "ON" : "off",
+               gear_forced_ >= 0 ? "NBT_KOMBI_GEAR" : "flag file kombi-gear");
+    if (display_->idleText("a").empty() && gearEnabledNow())
+        printf("[KombiNav] gear in the cluster/HUD is on, but the %s driver has no text of its own: nothing is shown\n",
+               display_->name());
     if (display_->idleText("a").empty() && mediaEnabledNow())
         printf("[KombiNav] now playing in the cluster is on, but the %s driver has no text of its own: nothing is "
                "shown\n", display_->name());
@@ -958,7 +994,8 @@ void KombiNav::tick(double now) {
         bool on = enabledNow();
         bool media = mediaEnabledNow();
         bool clock = clockEnabledNow();
-        const bool was = enabled_ || media_enabled_ || clock_enabled_;
+        bool gear = gearEnabledNow();
+        const bool was = enabled_ || media_enabled_ || clock_enabled_ || gear_enabled_;
         if (on != enabled_) {
             printf("[KombiNav] cluster/HUD arrows turned %s\n", on ? "ON" : "off");
             enabled_ = on;
@@ -975,7 +1012,12 @@ void KombiNav::tick(double now) {
             clock_enabled_ = clock;
             if (!clock && core_->idleShown()) core_->clear("day and time turned off");
         }
-        const bool is = enabled_ || media_enabled_ || clock_enabled_;
+        if (gear != gear_enabled_) {
+            printf("[KombiNav] gear in the cluster/HUD turned %s\n", gear ? "ON" : "off");
+            gear_enabled_ = gear;
+            if (!gear && core_->idleShown()) core_->clear("gear turned off");
+        }
+        const bool is = enabled_ || media_enabled_ || clock_enabled_ || gear_enabled_;
         if (was && !is && !mapSelected()) {   // the cluster picture still needs the watch
             stopWatch();
         } else if (!was && is) {
@@ -986,13 +1028,13 @@ void KombiNav::tick(double now) {
     }
     markShown(core_->shown() || core_->sentAny());
     picturePriorityTick(now);
-    if (!enabled_ && !media_enabled_ && !clock_enabled_) return;
+    if (!enabled_ && !media_enabled_ && !clock_enabled_ && !gear_enabled_) return;
     if (yield_enabled_) startWatch(now);
 
     NavMessages m;
     double last_msg;
     bool ended, night;
-    std::string playing;
+    std::string playing, gear_text;
     pthread_mutex_lock(&mu_);
     m = msgs_;
     night = night_mode_;
@@ -1000,10 +1042,13 @@ void KombiNav::tick(double now) {
     ended = session_ended_;
     session_ended_ = false;
     if (media_enabled_) playing = now_playing_;
+    if (gear_enabled_) gear_text = gear_text_;
     pthread_mutex_unlock(&mu_);
     // Nothing playing (or the song title off): the day and time, when that is on. It changes once a minute, and the
     // idle text then goes up as an in-place update like a new title.
     if (playing.empty() && clock_enabled_) playing = clockText();
+    // The gear goes in front, so a shift is an in-place update like a new title.
+    playing = idleWithGear(gear_text, playing);
 
     if (settings_.hud_night != night) {
         settings_.hud_night = night;

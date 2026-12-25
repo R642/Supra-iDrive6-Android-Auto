@@ -477,6 +477,43 @@ static void testRegistration() {
     assert(g_speeds.empty() && g_gears.empty() && g_brakes.empty());
 }
 
+// The HUD text per raw code, and the raw callback: each change once, from the app until the car speaks, codes that say
+// nothing dropped, and a shift between forward gears passed on although Android Auto's DRIVE does not change.
+static std::vector<int> g_raws;
+static void onRaw(int raw, void* user) {
+    assert(user == &g_raws);
+    g_raws.push_back(raw);
+}
+
+static void testGearRaw() {
+    assert(gearHudText(3, 5) == "P" && gearHudText(2, 5) == "R" && gearHudText(1, 5) == "N");
+    assert(gearHudText(4, 5) == "D" && gearHudText(5, 5) == "D1" && gearHudText(12, 5) == "D8");
+    assert(gearHudText(14, 5) == "D10" && gearHudText(7, 0) == "D" && gearHudText(5, 4) == "D2");
+    assert(gearHudText(0, 5).empty() && gearHudText(15, 5).empty() && gearHudText(-1, 5).empty());
+
+    resetCaptured();
+    g_raws.clear();
+    Client c;
+    CarVehicle v;
+    CarVehicleCallbacks cb;
+    cb.gearRaw = &onRaw;
+    cb.gearRawUser = &g_raws;
+    assert(v.attach(c, cb));                            // the raw callback alone adds the gear route
+    startClient(c);
+    v.gearFromApp(3);
+    v.gearFromApp(3);
+    v.gearFromApp(-1);
+    assert(g_raws.size() == 1 && g_raws[0] == 3);
+    sendByte(kVehicleGearFkt, 5);
+    sendByte(kVehicleGearFkt, 5);                       // a copy
+    sendByte(kVehicleGearFkt, 6);                       // second gear: still DRIVE, but a new raw code
+    sendByte(kVehicleGearFkt, 15);                      // says nothing
+    v.gearFromApp(2);                                   // the car has spoken: the app no longer counts
+    assert(g_raws.size() == 3 && g_raws[1] == 5 && g_raws[2] == 6);
+    assert(g_gears.empty());
+    fake_dsi::detach();
+}
+
 int main() {
     testScale();
     testDecode();
@@ -492,6 +529,7 @@ int main() {
     testGearAndBrake();
     testGearFromApp();
     testSignalsOff();
+    testGearRaw();
     testRegistration();
     printf("test_car_vehicle OK\n");
     return 0;
