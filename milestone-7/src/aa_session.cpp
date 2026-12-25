@@ -734,8 +734,12 @@ void AASession::postKeyEvent(uint32_t keycode, bool down) {
     if (ok) key_queue_.push_back(k);
     pthread_mutex_unlock(&touch_mutex_);
     if (!ok) {
-        static int drops = 0;
-        if (++drops <= 5) printf("[AASession] key %u %s dropped (input channel not bound)\n", keycode, down ? "down" : "up");
+        // Every drop of a key the driver pressed is worth a line (they are rare): a media key that never reaches the
+        // phone is otherwise invisible in the log.
+        static unsigned drops = 0;
+        ++drops;
+        printf("[AASession] key %u %s dropped (%s, drop #%u)\n", keycode, down ? "down" : "up",
+               key_queue_.size() >= 64 ? "key queue full" : "input channel not bound", drops);
         return;
     }
     char b = 1;

@@ -144,6 +144,7 @@ public:
     unsigned groups() const;       // painted groups (texts + list + ctrl + init, twice)
     unsigned refusals() const;     // refused requests (0x21 / 0x22 / 0x27 / an unusable reply), the whole run
     bool live() const;             // our instance exists on the KOMBI right now
+    std::string wheelState() const;   // one line for the thumb-wheel press log
     unsigned dropped() const;      // duplicate / stale answers skipped (the Supra answers twice)
     bool gaveUp() const;           // fail-closed: no more attempts this run
     bool running() const;

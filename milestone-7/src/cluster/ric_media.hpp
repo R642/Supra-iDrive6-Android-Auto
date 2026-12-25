@@ -268,6 +268,8 @@ public:
     bool listOpen();
     // Has iDrive sent its three-row track list to the KOMBI at least once since start?
     bool trackListSeen();
+    // One line for the thumb-wheel press log: running, iDrive's list seen / open (for how long), its cursor row.
+    std::string wheelState();
 
 private:
     static void* workerStub(void* self);
