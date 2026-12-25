@@ -81,6 +81,7 @@
 #include "car_aside.hpp"         // car step-aside: the way back to state 13 (host-tested)
 #include "entry_key.hpp"
 #include "../src/cluster/video_settings.hpp"
+#include "../src/local_build.hpp"   // NBT_LOCAL_BUILD: this fork's own build identifier (Version page)
 #include "../src/nbt_env.hpp"       // navApproachMenuChoice: what the Show directions page shows = what nbt-aad applies
 #include "../src/car/key_assign.hpp"   // Controller buttons page (#474), shared with nbt-aad (host-tested)
 #include "settings_watch.hpp"   // restart after a Settings change (rhmiapp-68)
@@ -3781,22 +3782,23 @@ bool scanFileFor(const char* path, const char* mark, char* out, size_t n) {
 }
 
 void showVersions(bmw::PluginApp* app) {
+    // This fork: the page shows the local build identifier (src/local_build.hpp) of each of the two installed files.
+    // The daemon's comes from the "NBT-AAD-LOCAL=" tag in its binary; a daemon without one is not a build of ours.
     if (!app) return;
     char ver[48];
     char l[64];
-    if (scanFileFor(nbt::daemonPath(), "NBT-AAD-VERSION=", ver, sizeof(ver)) && ver[0]) {
+    if (scanFileFor(nbt::daemonPath(), "NBT-AAD-LOCAL=", ver, sizeof(ver)) && ver[0]) {
         snprintf(l, sizeof(l), "Android Auto: %s", ver);
+    } else if (scanFileFor(nbt::daemonPath(), "NBT-AAD-VERSION=", ver, sizeof(ver)) && ver[0]) {
+        snprintf(l, sizeof(l), "Android Auto: %.12s, not local", ver);
+        alog("Version page: the daemon binary carries no NBT-AAD-LOCAL tag");
     } else {
         snprintf(l, sizeof(l), "Android Auto: not installed");
         alog("Version page: the daemon binary carries no NBT-AAD-VERSION tag");
     }
     app->updateModel(kDaemonVerModel, bmw::BasicString<char>(l));
     alog("Version page: %s", l);
-    char av[64];
-    snprintf(av, sizeof(av), "%s", NBT_AAD_APP_VERSION);
-    for (size_t i = 0; av[i]; ++i)
-        if (av[i] == ' ') { av[i] = 0; break; }          // one row, ~34 chars: drop " (date time)"
-    snprintf(l, sizeof(l), "RHMI app: %s", av);
+    snprintf(l, sizeof(l), "iDrive app: %s", NBT_LOCAL_BUILD);
     app->updateModel(kAppVerModel, bmw::BasicString<char>(l));
     alog("Version page: %s", l);
 }
@@ -4530,7 +4532,7 @@ void appOnFinalize(bmw::PluginApp* self) {
 }
 
 bmw::PluginApp* createApp(bmw::IDispatcher& dispatcher, const char* name, const bmw::Bundle& params, const bmw::Bundle& config) {
-    alog("create(name=%s) %s", name ? name : "(null)", NBT_AAD_APP_VERSION);
+    alog("create(name=%s) " NBT_LOCAL_BUILD " on %s", name ? name : "(null)", NBT_AAD_APP_VERSION);
     const nbt::FilePath disable = nbt::appFile(kDisable);
     if (fileExists(disable.c_str())) { alog("disabled by %s", disable.c_str()); return NULL; }
     if (g_app) { alog("create: already created"); return NULL; }

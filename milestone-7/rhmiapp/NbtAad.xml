@@ -413,10 +413,11 @@
           <button action="23" id="63" model="33" text="Restart"/>
           <separator id="66"/>
           <button action="80" id="81" model="82" text="Settings"/>
-          <button action="25" id="65" model="36" text="About"/>
           <button action="81" id="166" model="165" text="Version"/>
         </components>
       </hmiState>
+      <!-- This fork: no About row on the menu, so nothing opens this page. The state itself stays, because the
+           framework numbers the states in file order (see the note at state 14). -->
       <hmiState id="12" parentId="10" text="About" textModel="36">
         <properties>
           <property id="24" value="3"/>
@@ -487,7 +488,7 @@
               <property id="2" value="false"/>
             </properties>
           </label>
-          <label id="172" model="164" text="RHMI app:">
+          <label id="172" model="164" text="iDrive app:">
             <properties>
               <property id="2" value="false"/>
             </properties>
