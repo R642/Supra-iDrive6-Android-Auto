@@ -423,6 +423,19 @@ bool KombiMedia::listOpen() {
     return o;
 }
 
+std::string KombiMedia::wheelState() {
+    pthread_mutex_lock(&mu_);
+    char open[40];
+    if (listOpen_) snprintf(open, sizeof(open), "yes, for %u ms", (unsigned)(nowMs() - openSinceMs_));
+    else snprintf(open, sizeof(open), "no");
+    char b[220];
+    snprintf(b, sizeof(b), "iDrive list: %s, kombi seen %s, track list seen %s, open %s, cursor %d, playing %s",
+             running_ ? "watched" : "not watched", kombiSeen_ ? "yes" : "no", seenTrackList_ ? "yes" : "no", open,
+             cursor_, playing_ ? "yes" : "no");
+    pthread_mutex_unlock(&mu_);
+    return b;
+}
+
 void* KombiMedia::workerStub(void* self) {
     static_cast<KombiMedia*>(self)->worker();
     return NULL;

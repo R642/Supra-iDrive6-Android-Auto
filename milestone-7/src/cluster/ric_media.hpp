@@ -266,6 +266,8 @@ public:
     bool kombiSeen();
     // Is iDrive's track list on the cluster right now (as last seen on the wire)?
     bool listOpen();
+    // One line for the thumb-wheel press log: running, iDrive's list seen / open (for how long), its cursor row.
+    std::string wheelState();
 
 private:
     static void* workerStub(void* self);

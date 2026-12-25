@@ -283,6 +283,17 @@ unsigned KombiListClient::refusals() const { pthread_mutex_lock(&mu_); const uns
 unsigned KombiListClient::dropped() const { pthread_mutex_lock(&mu_); const unsigned v = dropped_; pthread_mutex_unlock(&mu_); return v; }
 bool KombiListClient::gaveUp() const { pthread_mutex_lock(&mu_); const bool v = gaveUp_; pthread_mutex_unlock(&mu_); return v; }
 bool KombiListClient::live() const { pthread_mutex_lock(&mu_); const bool v = live_; pthread_mutex_unlock(&mu_); return v; }
+std::string KombiListClient::wheelState() const {
+    pthread_mutex_lock(&mu_);
+    char b[220];
+    snprintf(b, sizeof(b), "our list: %s, live %s, track %s, pop-up %s (reopen pending %s), cursor row %u, creates %u, "
+             "groups %u, refusals %u%s", running_ ? "running" : "off", live_ ? "yes" : "no", want_ ? "yes" : "none",
+             shown_ ? "shown" : "closed", reopenPending_ ? "yes" : "no", cursorRow_, creates_, groups_, refusals_,
+             gaveUp_ ? ", GAVE UP" : "");
+    pthread_mutex_unlock(&mu_);
+    return b;
+}
+
 bool KombiListClient::running() const { pthread_mutex_lock(&mu_); const bool v = running_; pthread_mutex_unlock(&mu_); return v; }
 bool KombiListClient::shown() const { pthread_mutex_lock(&mu_); const bool v = shown_; pthread_mutex_unlock(&mu_); return v; }
 unsigned KombiListClient::cursorRow() const { pthread_mutex_lock(&mu_); const unsigned v = cursorRow_; pthread_mutex_unlock(&mu_); return v; }
