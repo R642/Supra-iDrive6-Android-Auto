@@ -10,12 +10,15 @@ CXX = $(QCC) $(TARGET_ARCH)
 CC  = $(QCC) -Vgcc_ntoarmv7le
 
 # Both receivers use the same release binaries. DisplaySink selects the inset at runtime.
-# Object folders: cmd.exe (the Windows QNX SDP build host) has no mkdir -p and wants backslashes; its mkdir makes
-# the parents itself. Everything else gets mkdir -p.
-ifeq ($(OS),Windows_NT)
-mkdirp = if not exist $(subst /,\,$(1)) mkdir $(subst /,\,$(1))
-else
+# Object folders: cmd.exe has no mkdir -p and wants backslashes; its mkdir makes the parents itself. Everything else
+# gets mkdir -p. On a Windows QNX SDP host make runs the recipes through cmd.exe, or through the SDP's own sh when
+# that is on the PATH, where the cmd.exe line is a syntax error ("unexpected end of file"). So ask the shell make
+# uses: a Unix shell prints %OS% as it is, cmd.exe expands it. Anything else on Windows keeps the cmd.exe line.
 mkdirp = mkdir -p $(1)
+ifeq ($(OS),Windows_NT)
+ifeq ($(findstring %OS%,$(shell echo %OS%)),)
+mkdirp = if not exist $(subst /,\,$(1)) mkdir $(subst /,\,$(1))
+endif
 endif
 
 CLUSTER_DEFINES = -DNBT_CLUSTER_VIDEO
