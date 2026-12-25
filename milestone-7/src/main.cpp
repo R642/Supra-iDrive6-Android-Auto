@@ -2877,12 +2877,18 @@ int main(int argc, char* argv[]) {
     {
         char clusterFlag[24];
         const char* prof = nbt::clusterProfile(clusterFlag, sizeof(clusterFlag));
+        char chosenFlag[24];
+        const bool chosen = nbt::clusterProfile(chosenFlag, sizeof(chosenFlag), NULL) != NULL;   // not the fallback
+        const bool toyota = car.make == nbt::MAKE_TOYOTA;
         bool fromEnv = false;
-        const bool on = nbt::applyKombiListDefault(car.make == nbt::MAKE_TOYOTA, prof, &fromEnv);
+        const bool on = nbt::applyKombiListDefault(toyota, prof, &fromEnv, chosen);
         printf("[KombiList] now playing list on the cluster: %s (%s)\n", on ? "on" : "off",
                fromEnv ? "NBT_KOMBI_LIST in nbt-aad.env"
-                       : on ? "default on a J29: NBT_KOMBI_LIST=0 turns it off"
-                            : "default off unless the car is a J29 Supra: NBT_KOMBI_LIST=1 turns it on");
+                       : on ? (toyota ? "default on a J29 Supra: NBT_KOMBI_LIST=0 turns it off"
+                                      : "default on with the Gauge cluster set to j29 (Ethernet KOMBI): NBT_KOMBI_LIST=0 "
+                                        "turns it off")
+                            : "default off unless the Gauge cluster is j29 (a J29 Supra, or chosen in the iDrive menu): "
+                              "NBT_KOMBI_LIST=1 turns it on");
     }
     g_carplayIni = car.iniPath;                 // "" = no carplay.ini: the status line says so
     printf("[Car] vehicle %s (%s; Manufacturer=%s, logo %s), screen %dx%d (%s), carplay.ini %s%s%s%s\n",

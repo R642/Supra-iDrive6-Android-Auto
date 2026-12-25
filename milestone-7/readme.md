@@ -1144,11 +1144,12 @@ Not covered: the "then" preview, the cluster's small map, road shields / route-n
 
 ### Now playing list on the cluster (J29, `NBT_KOMBI_LIST`)
 
-On by default on a J29 Supra only (Toyota head unit and cluster profile `j29`, since v1.9.128; #431). Other cars
-need `NBT_KOMBI_LIST=1`, and `NBT_KOMBI_LIST=0` turns it off on the Supra. That includes a BMW **G-series with an
-Ethernet KOMBI** (G30/G31/...), where the list works the same way (steering-wheel prev/next and the list in the HUD):
-the default is the Supra alone because the cluster profile cannot tell a G-series from an F-series car, and an
-F-series car without `NBT_CLUSTER` also answers `j29` while its KOMBI is on MOST (#431, #472). The thumb wheel belongs to the list only
+On by default on a J29 Supra (Toyota head unit and cluster profile `j29`, since v1.9.128; #431), and on any car whose
+**Gauge cluster** setting (iDrive menu, or `NBT_CLUSTER`) was chosen as `j29` (or `g30`, as upstream PR #493 proposes): a BMW **G-series with an Ethernet
+KOMBI** (G01/G30/G31/...), where the list works the same way (steering-wheel prev/next and the list in the HUD). On a
+G01 in native audio iDrive puts no track list on the cluster, so without this list the thumb wheel had nothing to
+select. An unset profile also answers `j29` on an F-series car whose KOMBI is on MOST (#431, #472), so the fallback
+alone does not turn it on. `NBT_KOMBI_LIST=1` / `0` in `nbt-aad.env` still wins either way. The thumb wheel belongs to the list only
 after the KOMBI accepted its instance, and goes back to iDrive's list if the KOMBI refuses it three times. The daemon creates **its own** instance of the
 KOMBI's list service (SOME/IP `0xB00E` at `160.48.199.96:30502`) instead of writing into iDrive's list, and draws the
 phone's now playing in the cluster's media pop-up: the header is the app name (or `App - Artist` when it fits), the

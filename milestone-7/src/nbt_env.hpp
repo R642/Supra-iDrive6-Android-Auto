@@ -191,23 +191,30 @@ static const char* const kGestureMuteFlagName = "gesture-mute";
 inline bool gestureSkipEnabled() { return usbSettingOn(getenv("NBT_GESTURE_SKIP"), !flagSet(kGestureMuteFlagName)); }
 inline bool kombiTracksEnabled() { return usbSettingOn(getenv("NBT_KOMBI_TRACKS"), lciMediaKeysEnabled()); }
 // Now-playing list on the J29 cluster (cluster/ric_list_client.hpp, the HUD mirrors it). NBT_KOMBI_LIST=1 / 0 in
-// nbt-aad.env wins. Unset: on for a J29 Supra only (#431) - main() calls applyKombiListDefault() before anything reads
-// it. kombiListEnabled() itself treats unset as on, so whatever runs before that (or in a test) keeps the old meaning.
+// nbt-aad.env wins. Unset: on for a car with the Ethernet (SOME/IP) KOMBI (#431, see kombiListDefault) - main() calls
+// applyKombiListDefault() before anything reads it. kombiListEnabled() itself treats unset as on, so whatever runs
+// before that (or in a test) keeps the old meaning.
 inline bool kombiListEnabled() { return envFlag("NBT_KOMBI_LIST") != 0; }
-// Pure (host-tested): the default without NBT_KOMBI_LIST. A Toyota head unit (carplay.ini Manufacturer) whose cluster
-// profile is j29. The profile alone is not enough: clusterProfile() answers "j29" when nothing is set, which is every
-// F-series car without NBT_CLUSTER (#431: their KOMBI is on MOST, the TCP list never connects).
-inline bool kombiListDefault(bool toyota, const char* profile) {
-    return toyota && profile && !strcmp(profile, "j29");
+// Pure (host-tested): the default without NBT_KOMBI_LIST. On when the cluster profile is j29 (the Ethernet SOME/IP
+// KOMBI) and either the head unit is a Toyota or the profile was chosen (the iDrive menu's Gauge cluster setting or
+// NBT_CLUSTER). The profile alone is not enough: clusterProfile() answers "j29" when nothing is set, which is every
+// F-series car without NBT_CLUSTER (#431: their KOMBI is on MOST, the TCP list never connects). A BMW G-series car
+// (G01 log 2026-12-25) has the same Ethernet KOMBI as the Supra, and its owner picks j29 for the turn arrows; without
+// the list, iDrive never puts a track list on its cluster in native audio and the thumb wheel had nothing to select.
+// Profile g30 (the G-series guidance profile, same KOMBI address) is on too, as upstream PR #493 proposes.
+inline bool kombiListDefault(bool toyota, const char* profile, bool profileChosen = false) {
+    if (!profile) return false;
+    if (!strcmp(profile, "g30")) return true;
+    return (toyota || profileChosen) && !strcmp(profile, "j29");
 }
 // Writes the default into NBT_KOMBI_LIST when it is unset (or not an on/off word), so every reader - the list client,
 // the thumb-wheel press binding (car/mfl.hpp), the wheel log - follows it. Returns whether the list is on and sets
 // *fromEnv when nbt-aad.env decided.
-inline bool applyKombiListDefault(bool toyota, const char* profile, bool* fromEnv) {
+inline bool applyKombiListDefault(bool toyota, const char* profile, bool* fromEnv, bool profileChosen = false) {
     const int f = envFlag("NBT_KOMBI_LIST");
     if (fromEnv) *fromEnv = f >= 0;
     if (f >= 0) return f == 1;
-    const bool on = kombiListDefault(toyota, profile);
+    const bool on = kombiListDefault(toyota, profile, profileChosen);
     setenv("NBT_KOMBI_LIST", on ? "1" : "0", 1);
     return on;
 }

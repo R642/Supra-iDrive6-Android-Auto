@@ -228,6 +228,15 @@ int main() {
         setenv("NBT_KOMBI_LIST", "junk", 1);
         CHECK(!applyKombiListDefault(false, "j29", &fromEnv) && !fromEnv && !kombiListEnabled());
         unsetenv("NBT_KOMBI_LIST");
+        // A BMW whose Gauge cluster was chosen as j29 (G01: the Ethernet KOMBI): on. Chosen 6wa / 6wb: off.
+        CHECK(kombiListDefault(false, "j29", true));
+        CHECK(!kombiListDefault(false, "6wa", true) && !kombiListDefault(false, "6wb", true));
+        CHECK(!kombiListDefault(false, NULL, true));
+        CHECK(kombiListDefault(false, "g30") && kombiListDefault(false, "g30", true));   // #493's G-series profile
+        CHECK(applyKombiListDefault(false, "j29", &fromEnv, true) && !fromEnv && kombiListEnabled());
+        setenv("NBT_KOMBI_LIST", "0", 1);
+        CHECK(!applyKombiListDefault(false, "j29", &fromEnv, true) && fromEnv);   // asked off: off
+        unsetenv("NBT_KOMBI_LIST");
     }
 
     if (fails) { printf("%d check(s) failed\n", fails); return 1; }
