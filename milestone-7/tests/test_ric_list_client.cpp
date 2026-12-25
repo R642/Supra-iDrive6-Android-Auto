@@ -840,7 +840,8 @@ void testWheelOwnership() {
         c.update(std::string(), std::string(), std::string(), std::string(), false);
         assert(!c.handlesWheel());                          // at once, before the worker disposed
         uint32_t end = monoMs() + 2000;
-        while (fake.countMethod(0x0007) == 0 && (int32_t)(monoMs() - end) < 0) usleep(10000);
+        // the fake counts the dispose before the client has read its answer and marked the instance gone
+        while ((fake.countMethod(0x0007) == 0 || c.live()) && (int32_t)(monoMs() - end) < 0) usleep(10000);
         assert(fake.countMethod(0x0007) == 1 && !c.live() && !c.handlesWheel());
         c.update("Da Funk", "Daft Punk", "Homework", "Spotify", true);    // the phone's next metadata
         end = monoMs() + 5000;
